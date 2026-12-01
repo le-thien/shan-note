@@ -2,6 +2,17 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## [Khắc Phục Lỗi Kẹt Menu Dựng Hình Khi Đang Chọn Điểm & Hoàn Thiện Bấm Chọn Đường Kính (v88)] - 01/12/2026
+
+- **1. Sửa Dứt Điểm Lỗi Không Mở Được Menu `Dựng hình ▾` / `Trung điểm ▾` Trong Video Quay Màn Hình (`web/app.js`):**
+  - *Nguyên nhân:* Khi trên trang đang có 1 Điểm được chọn (`Đã chọn: Điểm`), thao tác bấm vào nút `Dựng hình ▾` (hoặc mũi tên nhỏ `▾` bên cạnh chữ `Trung điểm`) bị hàm `tryConstructFromSelection` chặn ngang, trả về `true` rồi gọi `closeAllDropdowns(); return;` trước khi kịp mở menu.
+  - *Giải pháp:* Đưa kiểm tra `if (isChevron || isAlreadyActive)` lên đầu tiên để mở/đóng menu ngay lập tức; chỉ tự động dựng hình tắt không cần mở menu khi đã chọn sẵn từ **2 đối tượng trở lên** (`selectedList.length >= 2`). Đồng thời cho phép bấm vào `Hình ▾`, `Dựng hình ▾`, `HHKG ▾`, `Tẩy ▾` mở danh sách chọn mượt mà ngay từ lần nhấp đầu tiên.
+- **2. Bổ Sung Xử Lý Trực Tiếp Tác Vụ `Đường kính` Ở Chế Độ Chọn (`web/app.js`):**
+  - Thêm nhánh `if (task === 'diameter')` bên trong `handleConstructionSelectionClick`: sau khi mở menu `Dựng hình ▾` $\to$ chọn `Đường kính`, người dùng chỉ cần bấm chọn 1 điểm (hoặc bấm lên vành đường tròn) là hệ thống lập tức dựng đoạn thẳng đường kính xuất phát từ điểm đó đi qua tâm $O$ tới điểm đối diện trên đường tròn.
+- **3. Kiểm Thử Tự Động & Nâng Cấp Cache (`scratch/test_dropdown_video_v88.js`, `web/sw.js`, `web/index.html`):**
+  - Thêm bộ kiểm thử `scratch/test_dropdown_video_v88.js` đạt 8/8 bài test, chạy lại toàn bộ kiểm thử hồi quy đạt 100%.
+  - Nâng cache Service Worker lên `net-app-v88` và cập nhật query string `?v=20261201_v88`.
+
 ## [Khắc Phục Mất Thanh Công Cụ Trên & Chống Tì Lòng Bàn Tay S-Pen Trên Samsung Galaxy Tab 10 / Android (v87)] - 01/12/2026
 
 - **1. Khôi Phục Hoàn Toàn Thanh Công Cụ Trên Cùng Trên Samsung Tab 10 / Android (`web/style.css`, `web/index.html`, `web/app.js`):**

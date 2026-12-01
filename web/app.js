@@ -9914,6 +9914,73 @@ document.addEventListener('DOMContentLoaded', () => {
       return true;
     }
 
+    // ==========================================================
+    // TÁC VỤ 8: ĐƯỜNG KÍNH (Chọn 1 điểm -> tự động qua tâm đường tròn tới điểm đối diện)
+    // ==========================================================
+    if (task === 'diameter') {
+      const hitCircle = findCircleAt(point.x, point.y, 28);
+      const list = state.pages[state.currentPage] || [];
+
+      // Nếu đã chọn sẵn 1 điểm trước đó, lần bấm này chọn đường tròn
+      if (state.construction && state.construction.point && hitCircle) {
+        constructDiameter(state.construction.point, hitCircle.element || hitCircle);
+        state.pendingConstruction = null;
+        state.construction = { point: null, circle: null, line: null, edges: [] };
+        return true;
+      }
+
+      // Tìm tất cả các đường tròn hiện có trên trang để ghép tự động từ 1 điểm duy nhất
+      const allCircles = list.filter(el => el && el.type === 'geo' && (el.shape === 'circle' || el.shape === 'inscribed-triangle' || el.shape === 'two-tangents') && el.start && el.end);
+      const ptTarget = hitPoint || { x: point.x, y: point.y };
+
+      if (hitCircle && (!hitPoint || Math.hypot(hitPoint.x - hitCircle.center.x, hitPoint.y - hitCircle.center.y) > 8)) {
+        // Người dùng bấm trực tiếp lên vành đường tròn (hoặc 1 điểm trên đường tròn) -> Dựng ngay đường kính xuất phát từ điểm bấm qua tâm O!
+        constructDiameter(ptTarget, hitCircle.element || hitCircle);
+        state.pendingConstruction = null;
+        state.construction = { point: null, circle: null, line: null, edges: [] };
+        return true;
+      }
+
+      if (allCircles.length === 1) {
+        // Trang có 1 đường tròn duy nhất -> Bấm bất kỳ điểm nào (trên/ngoài/gần đường tròn, miễn không trùng tâm O) đều tự động kẻ đường kính xuất phát theo hướng điểm đó đi qua tâm O!
+        const onlyCirc = allCircles[0];
+        if (Math.hypot(ptTarget.x - onlyCirc.start.x, ptTarget.y - onlyCirc.start.y) > 4) {
+          constructDiameter(ptTarget, onlyCirc);
+          state.pendingConstruction = null;
+          state.construction = { point: null, circle: null, line: null, edges: [] };
+          return true;
+        }
+      } else if (allCircles.length > 1) {
+        // Có nhiều đường tròn: tìm đường tròn gần điểm vừa chọn nhất
+        let bestCirc = null;
+        let minRimDist = Infinity;
+        for (const cEl of allCircles) {
+          const R = cEl.radius || Math.hypot(cEl.end.x - cEl.start.x, cEl.end.y - cEl.start.y);
+          const dRim = Math.abs(Math.hypot(ptTarget.x - cEl.start.x, ptTarget.y - cEl.start.y) - R);
+          if (dRim < minRimDist) {
+            minRimDist = dRim;
+            bestCirc = cEl;
+          }
+        }
+        if (bestCirc && minRimDist <= 80) {
+          constructDiameter(ptTarget, bestCirc);
+          state.pendingConstruction = null;
+          state.construction = { point: null, circle: null, line: null, edges: [] };
+          return true;
+        }
+        // Nếu điểm nằm xa cả nhiều đường tròn: lưu điểm đó rồi mời bấm chọn đường tròn muốn dựng
+        state.construction.point = ptTarget;
+        statusToolInfo.textContent = '✓ Đã chọn Điểm. Tiếp tục bấm chọn Đường tròn để dựng đường kính đi qua tâm.';
+        showPageToast('✓ Đã nhận điểm. Bấm chọn đường tròn cần kẻ đường kính!');
+        renderPage();
+        return true;
+      }
+
+      statusToolInfo.textContent = 'Đường kính: Chưa có đường tròn nào trên trang. Hãy vẽ đường tròn trước!';
+      showPageToast('⚠️ Hãy vẽ một đường tròn trước khi dựng đường kính');
+      return true;
+    }
+
     return false;
   }
 
@@ -15231,8 +15298,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
 
-      // Nếu bấm vào chevron của nút Tẩy thì toggle menu chọn chế độ tẩy
-      if (chevron && tool === 'eraser') {
+      // Nếu bấm vào chevron của nút Tẩy HOẶC nút Tẩy đã đang active thì toggle menu chọn chế độ tẩy
+      if (tool === 'eraser' && (chevron || state.activeTool === 'eraser')) {
         e.stopPropagation();
         const menu = document.getElementById('menu-eraser');
         toggleDropdownMenu(btn, menu);
@@ -15582,6 +15649,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (isConstructionTask) {
       const toolSelect = document.getElementById('tool-select');
       if (toolSelect) toolSelect.classList.add('active');
+      if (targetGroupBtn) targetGroupBtn.classList.add('active');
       state.activeTool = 'select';
       state.activeGeo = geoName;
       state.pendingConstruction = geoName;
@@ -15744,30 +15812,32 @@ document.addEventListener('DOMContentLoaded', () => {
         toggleDropdownMenu(groupBtn, menu);
         return;
       }
-      const isChevron = !!e.target.closest('.tool-chevron');
-      const isAlreadyActive = groupBtn.classList.contains('active') && state.activeTool === 'geo';
-
-      // Kích hoạt ngay công cụ đang chọn trong nhóm
       const activeItem = menu ? (menu.querySelector('.geo-dropdown-item.active') || menu.querySelector('.geo-dropdown-item')) : null;
+      const isChevron = !!e.target.closest('.tool-chevron');
+      const isAlreadyActive = groupBtn.classList.contains('active')
+        || (activeItem && (state.activeGeo === activeItem.dataset.geo || state.pendingConstruction === activeItem.dataset.geo));
+
+      // ƯU TIÊN 1: Nếu người dùng bấm vào mũi tên ▾ HOẶC bấm lại vào nút nhóm đang active -> Mở/Đóng danh sách công cụ ngay lập tức, KHÔNG tự chạy tác vụ ngầm làm khóa menu!
+      if (isChevron || isAlreadyActive) {
+        toggleDropdownMenu(groupBtn, menu);
+        return;
+      }
+
+      // ƯU TIÊN 2: Nhấp lần đầu tiên vào phần thân nút nhóm (khi nhóm chưa active) -> Kích hoạt công cụ hiện tại của nhóm và mở luôn danh sách nếu chưa đủ đối tượng dựng hình ngay
       if (activeItem) {
         activateGeoTool(activeItem.dataset.geo, groupBtn, activeItem);
       }
 
-      // Nếu đang có đối tượng được chọn và có thể dựng hình tự động từ selection (ví dụ chọn 2 điểm -> bấm Trung điểm)
       const selectedList = (state.selectedElements && state.selectedElements.length > 0)
         ? [...state.selectedElements]
         : (state.selectedElement ? [state.selectedElement] : []);
-      if (activeItem && tryConstructFromSelection(activeItem.dataset.geo, selectedList)) {
+      if (activeItem && selectedList.length >= 2 && tryConstructFromSelection(activeItem.dataset.geo, selectedList)) {
         closeAllDropdowns();
         return;
       }
 
-      // Mở menu xổ xuống nếu bấm vào chevron hoặc nút đã active từ trước
-      if (isChevron || isAlreadyActive) {
-        toggleDropdownMenu(groupBtn, menu);
-      } else {
-        closeAllDropdowns();
-      }
+      // Luôn xổ menu ra khi bấm vào nút nhóm (Hình ▾, Dựng hình ▾, HHKG ▾) để người dùng thấy rõ các lựa chọn bên trong (như Đường kính, Nửa đường tròn...)
+      toggleDropdownMenu(groupBtn, menu);
     });
   });
 
