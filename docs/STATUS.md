@@ -1,12 +1,22 @@
 # Trạng thái dự án Nét (Status Tracking)
 
-**Cập nhật lần cuối:** 18/11/2026
+**Cập nhật lần cuối:** 01/12/2026
 
 ## 1. Giai đoạn hiện tại
 - **Đã hoàn thành:** 
   - Giai đoạn 0 (Khởi tạo nền tảng, hồ sơ, quy tắc `AGENTS.md`).
   - Giai đoạn 1 (Bộ mã nguồn Web Core hoạt động được tại `web/`).
   - Đã hoàn thiện toàn bộ tính năng vẽ tay, dạ quang, tẩy, chèn chữ, dựng 13 dạng hình học.
+  - **Khắc Phục Triệt Để Mất Thanh Công Cụ Trên & Lỗi Tì Lòng Bàn Tay Sinh Tia Rác Trên Samsung Galaxy Tab 10 / Android (v87):**
+    + *Khôi Phục 100% Thanh Công Cụ Trên Cùng (`nét. | Tệp | Chọn | Bút | Tẩy | Chữ | OCR | Hình | Dựng hình | HHKG | Đồ thị | Hướng dẫn | fx580`):* Chuyển từ `100vh` cố định (bị tràn quá chiều cao thực tế khi có thanh địa chỉ Chrome + thanh điều hướng Android) sang `100dvh` kết hợp `flex-shrink: 0` cho `.app-header` và `.app-bottombar`.
+    + *Khóa Chặt Cuộn Lệch Khung Nhìn Trình Duyệt:* Loại bỏ hoàn toàn `scrollIntoView()` trên thumbnail và tab trang (thủ phạm khiến Chrome Android tự động cuộn cả `body` đẩy khuất mất thanh công cụ phía trên khi chuyển sang Trang 2), thay bằng cuộn cục bộ an toàn `scrollTop`/`scrollLeft` và bộ bảo vệ `keepHeaderVisible` giữ `window.scrollY = 0`.
+    + *Định Vị Nổi Thông Minh Cho Menu Thả Xuống (`floating-fixed-dropdown`):* Tinh gọn khoảng cách nút vừa khít bề ngang màn hình máy tính bảng 10 inch và cho phép các bảng menu thả xuống hiển thị nổi theo tọa độ thực `position: fixed`, không bao giờ bị thanh cuộn cắt khuất.
+    + *Khóa Chặt Đơn Điểm `activePointerId` & Chống Tì Lòng Bàn Tay Đa Tầng (Palm Rejection):* 
+      * Khóa cứng `activePointerId` của cây bút đang viết, chặn tuyệt đối mọi điểm chạm thứ 2 từ lòng bàn tay tì lên màn hình (triệt tiêu hoàn toàn lỗi nối tia nét chéo dài xuống góc dưới bên phải).
+      * Tự động kích hoạt chế độ *"Chống tì tay (Chỉ viết bằng Bút)"* ngay khi nhận diện bút cảm ứng S-Pen / Apple Pencil (có nút bật/tắt chủ động trong menu Bút), cho phép dùng ngón tay cuộn/thu phóng trang giấy mượt mà mà không vẽ nhầm.
+      * Bổ sung bộ lọc *Anti-Spike Guard* chặn các xung tọa độ nhảy vọt $> 380\text{px}$ và tự động hủy vệt chạm nhầm khi trình duyệt phát sự kiện `pointercancel`.
+    + *Tự Động Thu Gọn Cột Trang Bên Trái Trên Máy Tính Bảng:* Trên màn hình $\le 1280\text{px}$, cột danh sách trang thu nhỏ chuyển sang dạng ngăn kéo nổi (overlay) và tự động khép gọn khi mở ứng dụng hoặc khi đặt bút viết, trả lại 100% bề ngang vùng giấy viết đúng chuẩn thiết kế tham chiếu.
+    + *Nâng Cấp Cache & Service Worker:* Nâng cache Service Worker lên `net-app-v87` và cập nhật toàn bộ query string (`style.css?v=20261201_v87`, `app.js?v=20261201_v87`, `graph_widget.js?v=20261201_v87`, `sw.js?v=20261201_v87`).
   - **Tối Ưu Hóa Tác Vụ Đồ Thị, Mô Phỏng Khối Xoay 3D Sáng Tạo, Vẽ Nửa Đường Tròn & Dựng Đường Kính Xuyên Tâm (v86 - Hotfix):**
     + *Khắc Phục Lỗi Cú Pháp Gây Đơ Màn Hình:* Sửa lỗi thừa một dấu ngoặc nhọn `}` tại dòng 5870 trong `web/app.js` khiến trình duyệt gặp lỗi `SyntaxError: Unexpected keyword 'else'`. Đã kiểm định toàn bộ mã nguồn JavaScript bằng trình thông dịch JavaScriptCore, đảm bảo 100% không còn lỗi cú pháp.
     + *Khắc Phục Triệt Để Lỗi 600 Giao Điểm Rác Khi Chọn Trùng Hàm:* Nâng cấp hàm `findTwoFunctionsIntersections`: tự động chuẩn hóa chuỗi và kiểm tra đa điểm kiểm định. Khi $f(x)$ và $g(x)$ trùng nhau hoặc có vô số điểm chung, hệ thống lập tức thông báo cảnh báo rõ ràng, không sinh ra danh sách 600 giao điểm làm tràn vỡ giao diện và không vẽ búi đỏ đè lên đồ thị.

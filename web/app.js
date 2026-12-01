@@ -111,6 +111,11 @@ document.addEventListener('DOMContentLoaded', () => {
     currentPage: 1,
     zoom: 1.0,
     isDrawing: false,
+    activePointerId: null,
+    activePointerType: null,
+    lastPenActiveTime: 0,
+    stylusOnlyMode: false, // Tự động bật hoặc bật thủ công khi phát hiện S-Pen / Apple Pencil
+    stylusOnlyUserSet: false,
     currentPath: [],
     geoStartPoint: null,
     // Công cụ chọn đối tượng và điểm nút điều khiển (Select / Multi-Select / Vertex Handles)
@@ -11281,22 +11286,95 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  // Hàm cập nhật chế độ Chống tì tay (Chỉ viết bằng Bút cảm ứng S-Pen / Apple Pencil)
+  function applyStylusOnlyMode(enabled, showToastMsg = false) {
+    state.stylusOnlyMode = !!enabled;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('stylus-only-mode', state.stylusOnlyMode);
+    }
+    const chkStylus = typeof document !== 'undefined' ? document.getElementById('chk-stylus-only-mode') : null;
+    if (chkStylus && chkStylus.checked !== state.stylusOnlyMode) {
+      chkStylus.checked = state.stylusOnlyMode;
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem('net_stylus_only_mode', state.stylusOnlyMode ? '1' : '0');
+        if (state.stylusOnlyUserSet) {
+          localStorage.setItem('net_stylus_only_user_set', '1');
+        }
+      }
+    } catch (err) {}
+    if (showToastMsg) {
+      showPageToast(state.stylusOnlyMode
+        ? '🖐️ Đã bật Chống tì tay: Chỉ viết bằng Bút cảm ứng, ngón tay dùng để cuộn giấy'
+        : '👆 Đã tắt Chống tì tay: Cho phép viết bằng cả ngón tay và bút');
+    }
+  }
+
   // 5. Xử lý sự kiện bút vẽ Pointer Events
   function handlePointerDown(e) {
     // Bỏ qua bấm chuột phải trong pointerdown để sự kiện contextmenu (Đặt tên / Đổi tên) xử lý sạch sẽ
     if (e && e.button === 2) {
       return;
     }
-    // Cơ chế Palm Rejection: Nếu đang viết bằng bút stylus / Apple Pencil (pen), bỏ qua mọi chạm lòng bàn tay (touch)
-    if (state.isDrawing && state.activePointerType === 'pen' && e && e.pointerType === 'touch') {
+    const pType = (e && e.pointerType) || 'mouse';
+    const pId = (e && e.pointerId !== undefined) ? e.pointerId : null;
+    const nowTs = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+    // Tự động nhận diện lần đầu đặt bút S-Pen / Apple Pencil trên máy tính bảng để kích hoạt Chống tì tay thông minh
+    if (pType === 'pen') {
+      state.lastPenActiveTime = nowTs;
+      if (!state.stylusOnlyMode && !state.stylusOnlyUserSet) {
+        applyStylusOnlyMode(true, true);
+      }
+      // Nếu ngón tay/lòng bàn tay vừa chạm trước đó vài tích tắc và vô tình bắt đầu nét vẽ rác -> Hủy ngay nét chạm tay đó để ưu tiên cây bút!
+      if (state.isDrawing && state.activePointerType === 'touch') {
+        state.isDrawing = false;
+        state.currentPath = [];
+        state.streamlinePos = null;
+        state.activePointerId = null;
+        renderPage(state.currentPage);
+      }
+    }
+
+    // Cơ chế Chống tì lòng bàn tay (Palm Rejection) đa tầng trên Samsung Tab / iPad:
+    if (pType === 'touch') {
+      // 1. Khi đang bật chế độ Chỉ nhận Bút (hoặc vừa dùng bút trong vòng 1.2 giây): bỏ qua chạm tay vẽ/tẩy để trình duyệt cuộn trang mượt mà, không sinh nét rác
+      if (state.stylusOnlyMode && (state.activeTool === 'pen' || state.activeTool === 'highlighter' || state.activeTool === 'eraser')) {
+        return;
+      }
+      if (state.lastPenActiveTime && (nowTs - state.lastPenActiveTime < 1200)) {
+        return;
+      }
+      // 2. Từ chối diện tích tiếp xúc lớn của lòng bàn tay / cạnh bàn tay (width hoặc height > 28px trên màn hình cảm ứng)
+      if (e && ((e.width && e.width > 28) || (e.height && e.height > 28)) && (state.activeTool === 'pen' || state.activeTool === 'highlighter')) {
+        return;
+      }
+    }
+
+    // Khóa chặt đơn điểm khi đang vẽ: Nếu đang có một đầu bút/ngón tay đang vẽ dở, tuyệt đối bỏ qua mọi điểm chạm thứ 2 (chống nối tia chéo sang góc màn hình!)
+    if (state.isDrawing && state.activePointerId !== null && pId !== null && pId !== state.activePointerId) {
       return;
     }
-    state.activePointerType = (e && e.pointerType) || 'mouse';
+
+    state.activePointerType = pType;
+    state.activePointerId = pId;
+
+    // Trên máy tính bảng / màn hình nhỏ (<= 1280px), khi đặt bút viết vào trang giấy thì tự động khép gọn cột trang bên trái để mở rộng 100% vùng viết ngang
+    if ((state.activeTool === 'pen' || state.activeTool === 'highlighter') && typeof window !== 'undefined' && window.innerWidth <= 1280) {
+      if (pagesSidebar && !pagesSidebar.classList.contains('collapsed')) {
+        pagesSidebar.classList.add('collapsed');
+        if (btnToggleSidebar) btnToggleSidebar.classList.remove('active');
+      }
+    }
+
     if (e && e.target && e.target.closest && e.target.closest('.net-rename-popover')) {
       return;
     }
     closeRenamePopover();
-    e.preventDefault();
+    if (e && e.cancelable !== false && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+    }
     const targetCanvas = (e && (e.currentTarget || (e.target && e.target.closest('canvas')))) || getCanvasForPage(state.currentPage) || canvas;
     const pageNum = parseInt((targetCanvas && targetCanvas.dataset.page) || state.currentPage, 10);
     if (!isNaN(pageNum) && pageNum !== state.currentPage) {
@@ -11836,8 +11914,20 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function handlePointerMove(e) {
-    // Bỏ qua chạm lòng bàn tay khi đang viết bằng bút stylus
-    if (state.isDrawing && state.activePointerType === 'pen' && e && e.pointerType === 'touch') {
+    const pType = (e && e.pointerType) || 'mouse';
+    const pId = (e && e.pointerId !== undefined) ? e.pointerId : null;
+    if (pType === 'pen') {
+      state.lastPenActiveTime = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    }
+    // Bỏ qua tuyệt đối mọi sự kiện di chuyển của điểm chạm khác (lòng bàn tay / ngón tay phụ) khi đang vẽ
+    if (state.isDrawing) {
+      if (state.activePointerId !== null && pId !== null && pId !== state.activePointerId) {
+        return;
+      }
+      if (state.activePointerType === 'pen' && pType === 'touch') {
+        return;
+      }
+    } else if (pType === 'touch' && state.stylusOnlyMode && (state.activeTool === 'pen' || state.activeTool === 'highlighter' || state.activeTool === 'eraser')) {
       return;
     }
     const targetCanvas = (e && (e.currentTarget || (e.target && e.target.closest('canvas')))) || getCanvasForPage(state.currentPage) || canvas;
@@ -12800,6 +12890,11 @@ document.addEventListener('DOMContentLoaded', () => {
           const dy = pt.y - lastPt.y;
           dist = Math.hypot(dx, dy);
 
+          // Bộ lọc chống nhảy tia rác (Anti-Spike Guard): Trên cảm ứng Android/Samsung Tab, nếu đột ngột xuất hiện điểm nhảy vọt > 380px trong một tích tắc cảm ứng chạm lòng bàn tay, loại bỏ điểm rác đó để không nối vệt chéo ngang màn hình!
+          if (state.activePointerType === 'touch' && dist > 380 && totalDt < 45) {
+            continue;
+          }
+
           // Khử rung tay vi mô (< 0.7px) trừ khi là sự kiện cuối cùng
           if (dist < 0.7 && evIdx < eventsToProcess.length - 1) {
             continue;
@@ -12943,8 +13038,40 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function finishDrawing(e) {
+    const pId = (e && e.pointerId !== undefined) ? e.pointerId : null;
+    const pType = (e && e.pointerType) || 'mouse';
+    const isCancel = !!(e && e.type === 'pointercancel');
+
+    // Khóa chặt đơn điểm: Nếu sự kiện nhấc lên đến từ lòng bàn tay / ngón tay phụ (khác với cây bút đang viết), bỏ qua hoàn toàn để không ngắt nét bút!
+    if (state.isDrawing && state.activePointerId !== null && pId !== null && pId !== state.activePointerId) {
+      return;
+    }
+
+    const finishedPointerType = state.activePointerType;
+    if (pType === 'pen' || finishedPointerType === 'pen') {
+      state.lastPenActiveTime = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    }
     state.activePointerType = null;
+    state.activePointerId = null;
+
     const targetCanvas = (e && (e.currentTarget || (e.target && e.target.closest('canvas')))) || getCanvasForPage(state.currentPage) || canvas;
+    if (targetCanvas && pId !== null && typeof targetCanvas.releasePointerCapture === 'function') {
+      try {
+        targetCanvas.releasePointerCapture(pId);
+      } catch (err) {}
+    }
+
+    // Nếu trình duyệt Android/iPad phát sự kiện pointercancel cho chạm cảm ứng (ví dụ vừa đặt tay cuộn 2 ngón): hủy ngay nét chạm nhầm thay vì lưu lại thành vệt rác trên giấy!
+    if (isCancel && finishedPointerType === 'touch' && state.isDrawing && (state.activeTool === 'pen' || state.activeTool === 'highlighter')) {
+      state.isDrawing = false;
+      state.currentPath = [];
+      state.streamlinePos = null;
+      state.cachedCanvasRect = null;
+      state.cachedCanvasTarget = null;
+      renderPage(state.currentPage);
+      return;
+    }
+
     const pageNum = parseInt((targetCanvas && targetCanvas.dataset.page) || state.currentPage, 10);
     if (!isNaN(pageNum) && pageNum !== state.currentPage) {
       state.currentPage = pageNum;
@@ -13489,6 +13616,10 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function handlePointerLeave(e) {
+    if (state.isDrawing && state.activePointerId !== null && e && e.pointerId !== undefined && e.pointerId === state.activePointerId) {
+      // Giữ nguyên bộ đệm tọa độ của đầu bút đang viết khi lướt nhanh qua mép
+      return;
+    }
     state.cachedCanvasRect = null;
     state.cachedCanvasTarget = null;
     if (state.hoverPointTarget || state.hoverSnapPoint || state.eraserCursorPoint || state.hoverHandle || state.hoverElement || state.hoverIntersectionElements) {
@@ -15025,8 +15156,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // Đóng toàn bộ các menu dropdown trên toàn ứng dụng
   function closeAllDropdowns() {
     document.querySelectorAll('.header-dropdown-menu, .toolbar-dropdown-menu, .context-select-menu, .geo-dropdown-menu, .bottom-dropdown-menu').forEach(menu => {
-      menu.classList.remove('show');
+      menu.classList.remove('show', 'floating-fixed-dropdown');
       menu.style.display = 'none';
+      menu.style.top = '';
+      menu.style.bottom = '';
+      menu.style.left = '';
+      menu.style.right = '';
     });
     document.querySelectorAll('.toolbar-dropdown-container, .geo-group-dropdown, .header-dropdown-container, .bottom-dropdown-container, .context-dropdown-wrap').forEach(d => {
       d.classList.remove('open');
@@ -15036,7 +15171,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Toggle dropdown menu tiện lợi
+  // Toggle dropdown menu tiện lợi (Định vị nổi fixed thông minh chống cắt khuất trên Samsung Tab / iPad)
   function toggleDropdownMenu(buttonEl, menuEl) {
     if (!menuEl) return;
     const isShown = menuEl.classList.contains('show') || menuEl.style.display === 'flex';
@@ -15049,6 +15184,32 @@ document.addEventListener('DOMContentLoaded', () => {
         container.classList.add('open');
         const parentBar = container.closest('.app-header, .primary-toolbar, .app-bottombar');
         if (parentBar) parentBar.classList.add('has-dropdown-open');
+      }
+
+      if (buttonEl && typeof buttonEl.getBoundingClientRect === 'function' && typeof window !== 'undefined') {
+        const btnRect = buttonEl.getBoundingClientRect();
+        const isBottomMenu = menuEl.classList.contains('bottom-dropdown-menu');
+        menuEl.classList.add('floating-fixed-dropdown');
+        const vw = window.innerWidth || 1024;
+        const vh = window.innerHeight || 768;
+        const menuW = menuEl.offsetWidth || 235;
+
+        let leftPos = btnRect.left;
+        if (leftPos + menuW > vw - 8) {
+          leftPos = Math.max(8, vw - menuW - 8);
+        }
+        menuEl.style.left = `${Math.round(leftPos)}px`;
+        menuEl.style.right = 'auto';
+
+        if (isBottomMenu) {
+          const bottomSpace = Math.max(8, vh - btnRect.top + 6);
+          menuEl.style.bottom = `${Math.round(bottomSpace)}px`;
+          menuEl.style.top = 'auto';
+        } else {
+          const topPos = Math.max(4, btnRect.bottom + 5);
+          menuEl.style.top = `${Math.round(topPos)}px`;
+          menuEl.style.bottom = 'auto';
+        }
       }
     }
   }
@@ -15802,6 +15963,41 @@ document.addEventListener('DOMContentLoaded', () => {
       if (e.target.tagName !== 'INPUT' && chkAutoSwitchToPen) {
         chkAutoSwitchToPen.checked = !chkAutoSwitchToPen.checked;
         chkAutoSwitchToPen.dispatchEvent(new Event('change'));
+      }
+    });
+  }
+
+  // Tùy chọn Chống tì lòng bàn tay trong menu Bút (Chỉ viết bằng Bút cảm ứng S-Pen / Apple Pencil)
+  const chkStylusOnlyMode = document.getElementById('chk-stylus-only-mode');
+  const rowStylusOnly = document.getElementById('row-stylus-only');
+
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const savedUserSet = localStorage.getItem('net_stylus_only_user_set') === '1';
+      const savedStylus = localStorage.getItem('net_stylus_only_mode');
+      if (savedUserSet && savedStylus !== null) {
+        state.stylusOnlyUserSet = true;
+        applyStylusOnlyMode(savedStylus === '1', false);
+      } else if (savedStylus === '1') {
+        applyStylusOnlyMode(true, false);
+      }
+    }
+  } catch (err) {}
+
+  if (chkStylusOnlyMode) {
+    chkStylusOnlyMode.addEventListener('change', (e) => {
+      e.stopPropagation();
+      state.stylusOnlyUserSet = true;
+      applyStylusOnlyMode(chkStylusOnlyMode.checked, true);
+    });
+  }
+
+  if (rowStylusOnly) {
+    rowStylusOnly.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (e.target.tagName !== 'INPUT' && chkStylusOnlyMode) {
+        chkStylusOnlyMode.checked = !chkStylusOnlyMode.checked;
+        chkStylusOnlyMode.dispatchEvent(new Event('change'));
       }
     });
   }
@@ -17086,11 +17282,19 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function updateThumbnailActive(pageNum, scrollThumb = false) {
+    const thumbContainer = document.getElementById('pages-thumbnail-list');
     document.querySelectorAll('.page-thumb-item').forEach(item => {
       const isCur = parseInt(item.dataset.page, 10) === pageNum;
       item.classList.toggle('active', isCur);
-      if (isCur && scrollThumb) {
-        item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      if (isCur && scrollThumb && thumbContainer) {
+        // Chỉ cuộn nội bộ trong danh sách thumbnail, tuyệt đối không gọi scrollIntoView làm Chrome Android cuộn cả khung nhìn che mất thanh công cụ trên
+        const itemTop = item.offsetTop;
+        const itemBottom = itemTop + item.offsetHeight;
+        if (itemTop < thumbContainer.scrollTop) {
+          thumbContainer.scrollTop = Math.max(0, itemTop - 8);
+        } else if (itemBottom > thumbContainer.scrollTop + thumbContainer.clientHeight) {
+          thumbContainer.scrollTop = itemBottom - thumbContainer.clientHeight + 8;
+        }
       }
     });
   }
@@ -17130,8 +17334,14 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.page-tab').forEach(tab => {
       const isCurrent = parseInt(tab.dataset.page, 10) === pageNumber;
       tab.classList.toggle('active', isCurrent);
-      if (isCurrent && scrollTabs) {
-        tab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+      if (isCurrent && scrollTabs && pagesList) {
+        const tabLeft = tab.offsetLeft;
+        const tabRight = tabLeft + tab.offsetWidth;
+        if (tabLeft < pagesList.scrollLeft) {
+          pagesList.scrollLeft = Math.max(0, tabLeft - 8);
+        } else if (tabRight > pagesList.scrollLeft + pagesList.clientWidth) {
+          pagesList.scrollLeft = tabRight - pagesList.clientWidth + 8;
+        }
       }
     });
     updateThumbnailActive(pageNumber, scrollTabs);
@@ -18627,6 +18837,33 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Bắt đầu khởi tạo
+  // Trên máy tính bảng / màn hình <= 1280px: Tự động thu gọn cột Trang bên trái ngay khi mở app để ưu tiên tối đa vùng viết ngang
+  if (typeof window !== 'undefined' && window.innerWidth <= 1280) {
+    if (pagesSidebar) pagesSidebar.classList.add('collapsed');
+    if (btnToggleSidebar) btnToggleSidebar.classList.remove('active');
+  }
+
+  // Bảo vệ chống cuộn lệch khung nhìn trình duyệt trên Android Chrome / iOS Safari (đảm bảo thanh công cụ trên luôn hiển thị 100%)
+  if (typeof window !== 'undefined') {
+    const keepHeaderVisible = () => {
+      if (window.scrollY > 0 || window.scrollX > 0) {
+        window.scrollTo(0, 0);
+      }
+      if (document.documentElement && document.documentElement.scrollTop > 0) {
+        document.documentElement.scrollTop = 0;
+      }
+      if (document.body && document.body.scrollTop > 0) {
+        document.body.scrollTop = 0;
+      }
+    };
+    window.addEventListener('scroll', keepHeaderVisible, { passive: true });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', () => {
+        keepHeaderVisible();
+      });
+    }
+  }
+
   setupRetinaCanvas();
   setCanvasCursor(getPenCursor());
   renderAllTabs();
@@ -18744,7 +18981,10 @@ document.addEventListener('DOMContentLoaded', () => {
       applyColorToTarget,
       openRenamePopover,
       closeRenamePopover,
-      handleCanvasContextMenu
+      handleCanvasContextMenu,
+      applyStylusOnlyMode,
+      toggleDropdownMenu,
+      closeAllDropdowns
     };
     window.__netRotate2D = rotateElement2D;
     window.__netAnimateSmoothRotation3D = animateSmoothRotation3D;

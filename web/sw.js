@@ -1,5 +1,5 @@
 // Service Worker cho ứng dụng Nét (Hỗ trợ chạy Offline & Cài đặt PWA)
-const CACHE_NAME = 'net-app-v86-fix';
+const CACHE_NAME = 'net-app-v87';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

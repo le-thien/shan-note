@@ -2,16 +2,17 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Nét — Một khoảng trống cho mọi ý tưởng</title>
   <meta name="description" content="Nét — Một khoảng trống cho mọi ý tưởng. Bảng viết, ghi chú tài liệu, dựng hình học tương tác và vẽ đồ thị toán học.">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#28634e">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Nét">
-  <link rel="stylesheet" href="style.css?v=20261107_1505">
+  <link rel="stylesheet" href="style.css?v=20261201_v87">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,600;1,600&family=Caveat:wght@600&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
@@ -500,6 +501,25 @@
                     <svg width="22" height="6" viewBox="0 0 22 6"><line x1="1" y1="3" x2="21" y2="3" stroke="currentColor" stroke-width="2.2" stroke-dasharray="4 3" stroke-linecap="round"/></svg>
                     <span>Đứt</span>
                   </button>
+                </div>
+              </div>
+
+              <div class="toolbar-menu-divider"></div>
+
+              <!-- 5. Chống tì lòng bàn tay trên Máy tính bảng (S-Pen / Apple Pencil) -->
+              <div class="pen-cluster-section">
+                <div class="eraser-card-toggle" id="row-stylus-only" title="Khi bật: Chỉ nhận nét vẽ từ Bút cảm ứng (S-Pen / Apple Pencil), ngón tay và lòng bàn tay chạm vào chỉ dùng để cuộn trang, không bao giờ vẽ nhầm">
+                  <div class="eraser-card-left">
+                    <span class="eraser-card-icon">🖐️</span>
+                    <div class="eraser-card-text">
+                      <span class="eraser-card-title">Chống tì tay (Chỉ viết bằng Bút)</span>
+                      <span class="eraser-card-sub">Ngón tay cuộn giấy, không sinh nét rác</span>
+                    </div>
+                  </div>
+                  <label class="ios-switch">
+                    <input type="checkbox" id="chk-stylus-only-mode">
+                    <span class="ios-slider"></span>
+                  </label>
                 </div>
               </div>
             </div>
@@ -1982,14 +2002,14 @@
   <!-- Module Máy tính Casio fx-580VN X -->
   <script src="fx580.js?v=20261107_1505"></script>
   <!-- Module Đồ thị hàm số & 3D Solid of Revolution -->
-  <script src="graph_widget.js?v=20261118_v86_fix"></script>
+  <script src="graph_widget.js?v=20261201_v87"></script>
   <!-- Module Video Hướng dẫn Dựng hình có minh họa lời nói -->
   <script src="tutorials.js?v=20261107_1355"></script>
-  <script src="app.js?v=20261118_v86_fix"></script>
+  <script src="app.js?v=20261201_v87"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=20261118_v86_fix').catch(function() {});
+        navigator.serviceWorker.register('./sw.js?v=20261201_v87').catch(function() {});
       });
     }
   </script>

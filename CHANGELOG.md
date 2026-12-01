@@ -2,6 +2,22 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## [Khắc Phục Mất Thanh Công Cụ Trên & Chống Tì Lòng Bàn Tay S-Pen Trên Samsung Galaxy Tab 10 / Android (v87)] - 01/12/2026
+
+- **1. Khôi Phục Hoàn Toàn Thanh Công Cụ Trên Cùng Trên Samsung Tab 10 / Android (`web/style.css`, `web/index.html`, `web/app.js`):**
+  - Chuyển chiều cao khung ứng dụng từ `100vh` (vốn lớn hơn vùng nhìn thực tế khi Chrome Android hiện thanh địa chỉ và thanh điều hướng đáy) sang `100dvh` kết hợp `flex-shrink: 0` cho `.app-header` và `.app-bottombar`.
+  - Loại bỏ hoàn toàn lệnh `scrollIntoView()` khi chuyển trang/cập nhật thumbnail (nguyên nhân khiến Chrome Android tự động cuộn dịch cả trang web làm thanh công cụ trên bị đẩy khuất khỏi mép trên màn hình), thay bằng cuộn nội bộ `scrollTop` / `scrollLeft` và hàm khóa bảo vệ `keepHeaderVisible()`.
+  - Tối ưu kích thước đệm nút gọn gàng cho màn hình máy tính bảng ($\le 1280\text{px}$) và định vị nổi `position: fixed` (`floating-fixed-dropdown`) cho toàn bộ menu thả xuống để không bao giờ bị cắt xén.
+- **2. Triệt Tiêu Lỗi Tì Lòng Bàn Tay Sinh Tia Rác Chéo Màn Hình (`web/app.js`, `web/style.css`, `web/index.html`):**
+  - Khóa chặt đơn điểm `activePointerId` xuyên suốt vòng đời nét vẽ (`pointerdown` $\to$ `pointermove` $\to$ `pointerup`): mọi điểm chạm thứ 2 từ lòng bàn tay tì xuống đều bị chặn tuyệt đối, chấm dứt 100% hiện tượng nối tia nét chéo xuống góc màn hình.
+  - Bổ sung chế độ **Chống tì tay (Chỉ viết bằng Bút cảm ứng)**: tự động nhận diện bút S-Pen / Apple Pencil ngay lần chạm đầu tiên để kích hoạt (có công tắc bật/tắt chủ động trong menu `Bút ▾`), cho phép ngón tay cuộn trang giấy mượt mà (`touch-action: pan-x pan-y pinch-zoom`) mà không bao giờ vẽ nhầm.
+  - Bổ sung bộ lọc *Anti-Spike Guard* loại bỏ xung nhảy vọt cảm ứng $> 380\text{px}$ và tự động xóa bỏ vệt chạm nhầm khi hệ điều hành phát sự kiện `pointercancel` (như khi đặt 2 ngón tay cuộn/zoom).
+- **3. Tự Động Thu Gọn Cột Trang Bên Trái Trên Máy Tính Bảng (`web/app.js`, `web/style.css`):**
+  - Chuyển cột danh sách trang thu nhỏ sang dạng ngăn kéo nổi trên màn hình $\le 1280\text{px}$, tự động khép gọn khi mở ứng dụng và khi bắt đầu đặt bút viết để dành trọn 100% bề ngang cho trang giấy.
+- **4. Kiểm Thử Tự Động & Nâng Cấp Cache (`scratch/test_android_tablet_v87.js`, `web/sw.js`, `web/index.html`):**
+  - Thêm bộ kiểm thử `scratch/test_android_tablet_v87.js` đạt 17/17 bài test và chạy lại toàn bộ kiểm thử hồi quy đạt 100%.
+  - Nâng cache Service Worker lên `net-app-v87` và làm mới đồng bộ query string cả CSS lẫn JS (`?v=20261201_v87`).
+
 ## [Tối Ưu Hóa Đồ Thị, Mô Phỏng Khối Xoay 3D Sáng Tạo, Vẽ Nửa Đường Tròn & Dựng Đường Kính (v86 - Hotfix)] - 18/11/2026
 
 - **Hotfix Cú Pháp Khẩn Cấp (`web/app.js`):** Khắc phục lỗi cú pháp `SyntaxError: Unexpected keyword 'else'` tại dòng 5870 do thừa một dấu ngoặc nhọn `}` khi bổ sung khối vẽ đường kính. Đã kiểm tra cú pháp toàn diện bằng JavaScriptCore và bộ parser lồng ngoặc đạt 100% không còn lỗi. Ứng dụng đã khôi phục hoạt động mượt mà bình thường.

@@ -47,12 +47,16 @@
   -webkit-font-smoothing: antialiased;
 }
 
-body {
+html, body {
   font-family: var(--font-main);
   background-color: var(--color-app-bg);
   color: var(--color-text-main);
-  height: 100vh;
+  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   user-select: none;
   -webkit-user-select: none;
 }
@@ -60,12 +64,15 @@ body {
 .app-container {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  width: 100vw;
+  height: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  width: 100%;
+  max-width: 100vw;
+  overflow: hidden;
   background-color: var(--color-app-bg);
 }
 
-/* ==========================================================================
 /* ==========================================================================
    1. Thanh tiêu đề (App Header - Theo Hình 1)
    Bố cục: nét. | Ghi chú hình học & bài tập · Đã lưu       [Nhập ▾] [Xuất ▾] [...]
@@ -75,8 +82,12 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 44px;
-  padding: 0 14px;
+  min-height: 44px;
+  height: auto;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  padding: 4px 12px;
+  gap: 8px;
   background-color: #ffffff;
   border-bottom: 1px solid var(--color-divider);
   z-index: 500;
@@ -87,11 +98,18 @@ body {
 .header-left {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex: 1 1 auto;
   min-width: 0;
   flex-wrap: nowrap;
-  overflow: visible;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.header-left::-webkit-scrollbar {
+  display: none;
 }
 
 .brand-logo {
@@ -1903,18 +1921,30 @@ body {
   justify-content: space-between;
   height: 38px;
   min-height: 38px;
-  padding: 0 14px;
+  flex: 0 0 38px;
+  flex-shrink: 0;
+  padding: 0 12px;
+  gap: 8px;
   background-color: #f4f6f2;
   border-top: 1px solid var(--color-divider);
   z-index: 100;
   user-select: none;
+  overflow: visible;
 }
 
 /* Bên trái thanh đáy: [ ◫ ] + Danh sách tab Trang 1, Trang 2... + [+] */
 .bottombar-left {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.bottombar-left::-webkit-scrollbar {
+  display: none;
 }
 
 .btn-sidebar-toggle {
@@ -7481,6 +7511,88 @@ kbd {
     border-bottom: 1px solid #e2ebe6;
   }
 }
+
+/* ==========================================================================
+   15. TỐI ƯU HÓA GIAO DIỆN MÁY TÍNH BẢNG (SAMSUNG GALAXY TAB / IPAD / ANDROID)
+   Đảm bảo thanh công cụ trên luôn hiển thị cố định 100%, không bị đẩy khuất,
+   dropdown định vị nổi chuẩn xác và hỗ trợ cuộn giấy khi bật Chống tì tay
+   ========================================================================== */
+body.stylus-only-mode canvas.main-canvas,
+body.stylus-only-mode #main-canvas {
+  /* Cho phép ngón tay cuộn/thu phóng trang giấy mượt mà, trong khi S-Pen/Apple Pencil vẫn viết bình thường */
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+.floating-fixed-dropdown {
+  position: fixed !important;
+  z-index: 100000 !important;
+  max-height: min(78dvh, 520px) !important;
+  overflow-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 1280px) {
+  .app-header {
+    padding: 3px 8px;
+    gap: 4px;
+    min-height: 42px;
+  }
+  .header-left {
+    gap: 4px;
+  }
+  .brand-logo {
+    font-size: 16.5px;
+    flex-shrink: 0;
+  }
+  .header-divider,
+  .primary-divider {
+    margin: 0 1px;
+    flex-shrink: 0;
+  }
+  .primary-tools-left,
+  .header-geo-cluster {
+    gap: 3px;
+    flex-shrink: 0;
+  }
+  .tool-btn,
+  .geo-group-btn,
+  .btn-header-dropdown {
+    height: 30px;
+    padding: 0 7px;
+    font-size: 11.5px;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .icon-tool-btn {
+    width: 28px;
+    height: 28px;
+  }
+  .canvas-workspace {
+    padding: 16px 10px 32px 10px;
+  }
+  /* Cột trang bên trái trên máy tính bảng hiển thị dạng ngăn kéo nổi (overlay) để không bóp nghẹt vùng viết ngang */
+  .pages-sidebar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 250;
+    box-shadow: 6px 0 24px rgba(36, 60, 54, 0.14);
+  }
+  .pages-sidebar.collapsed {
+    box-shadow: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .status-tool-info {
+    display: none !important;
+  }
+  .bottom-doc-title-chip .badge-saved {
+    display: none;
+  }
+}
+
 
 
 
