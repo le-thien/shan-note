@@ -2,6 +2,17 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## Bổ sung Mục 9: Dùng khi mất mạng (Service Worker `sw.js`) (28/12/2026)
+
+- **Tự sinh `sw.js` lúc đóng gói (`vite.config.ts`):** tự quét toàn bộ tệp trong `dist/` sau mỗi lần build để sinh `CACHE_NAME = net-offline-<hash>` và `PRECACHE_URLS` gồm trang chính, JS/CSS trong `assets/`, `pdf.worker`, Casio 580, toàn bộ phông toán KaTeX, logo và favicon.
+- **Chiến lược mạng an toàn:**
+  - Trang chính (`./`, `index.html`): **Network-First (`cache: 'no-store'`)** để khi có mạng luôn nhận bản mới nhất ngay, mất mạng mới dùng bản đã lưu.
+  - Tệp có mã băm trong `assets/`: **Cache-First** tức thì.
+  - Tệp Casio 580 & tài nguyên khác: **Network-First** kèm dự phòng cache khi offline.
+  - Đổi phiên bản tự xóa cache cũ trong sự kiện `activate`, **tuyệt đối không đụng đến IndexedDB** (nơi lưu bài giảng).
+- **Đăng ký `sw.js` trong bản production (`src/main.ts`).**
+- **Kiểm thử:** thêm `tests/offline-sw.test.js` (kiểm tra đủ mọi tệp precache đều tồn tại thật trong `web/`).
+
 ## Bổ sung Mục 8: Tối ưu thanh trên cùng ở màn hình hẹp (28/12/2026)
 
 - **Thu gọn lũy tiến theo bề rộng (`TopHeaderBar.tsx`):**

@@ -2,6 +2,12 @@
 
 **Cập nhật lần cuối:** 28/12/2026
 
+## Bổ sung Phần B — Mục 9: Dùng khi mất mạng (`sw.js`) (28/12/2026)
+
+- Plugin đóng gói trong `vite.config.ts` tự tạo `sw.js` với danh sách tệp precache đầy đủ (trang chính, `assets/`, `pdf.worker`, Casio 580, font KaTeX, logo) và mã cache theo nội dung build.
+- Trang chính dùng Network-First (luôn thấy bản mới khi có mạng), `assets/` dùng Cache-First, tự xóa cache phiên bản cũ và không đụng tới IndexedDB; đăng ký `./sw.js` ở bản production trong `main.ts`.
+- Kiểm thử: `tests/offline-sw.test.js` (tổng 49/49 ca kiểm thử Node đều đạt).
+
 ## Bổ sung Phần B — Mục 8: Thanh trên cùng ở màn hình hẹp (28/12/2026)
 
 - Chuyển thanh trên (`TopHeaderBar.tsx`) sang `flex-wrap`, ẩn câu khẩu hiệu cạnh logo dưới `1280px`, chuyển nút sang biểu tượng gọn dưới `1024px` kèm đầy đủ `aria-label`, giữ nút `+ Trang` và kiểu giấy luôn hiển thị, và neo menu `Tệp` nằm trọn trong màn hình hẹp.
