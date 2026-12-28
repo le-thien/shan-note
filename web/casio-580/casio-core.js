@@ -455,7 +455,22 @@
   const VARS = ['A', 'B', 'C', 'D', 'E', 'F', 'x', 'y', 'z', 'M'];
   const CONST_ALIASES = { 'c₀': 'c_0', 'ε₀': 'ε_0', 'μ₀': 'μ_0', 'Z₀': 'Z_0', 'Φ₀': 'Φ_0', 'G₀': 'G_0', 'a₀': 'a_0', 'c₁': 'c_1', 'c₂': 'c_2' };
 
+  // Ký hiệu của phương thức Matrix, Vector, Statistics và Verify. Lõi chỉ phân tích cú pháp;
+  // phần tính nằm ở casio-modes.js. Tên biến thống kê được bọc ⟦ ⟧ để không trùng biến A, x, n...
+  const MATRIX_NAMES = ['MatAns', 'MatA', 'MatB', 'MatC', 'MatD', 'VctAns', 'VctA', 'VctB', 'VctC', 'VctD'];
+  Object.assign(FUNCS, { 'Det(': 'det', 'Trn(': 'trn', 'Identity(': 'identity', 'Angle(': 'vangle', 'UnitV(': 'unitv', '⟦P⟧(': 'normP', '⟦Q⟧(': 'normQ', '⟦R⟧(': 'normR' });
+  Object.assign(ARITY, { vangle: [2, 2] });
+  const RELATIONS = { '=': '=', '≠': '≠', '>': '>', '<': '<', '≥': '≥', '≤': '≤' };
+  const STAT_NAMES = ['Σx²y', 'Σx²', 'Σx³', 'Σx⁴', 'Σxy', 'Σx', 'Σy²', 'Σy', 'x̄', 'ȳ', 'σ²x', 'σ²y', 's²x', 's²y', 'σx', 'σy', 'sx', 'sy',
+    'min(x)', 'max(x)', 'min(y)', 'max(y)', 'Q₁', 'Med', 'Q₃', 'n', 'a', 'b', 'c', 'r'];
+  const STAT_POSTFIX = ['x̂₁', 'x̂₂', 'x̂', 'ŷ', '▸t'];
+
   const LEX = [];
+  MATRIX_NAMES.forEach((s) => LEX.push([s, 'mvar', s]));
+  STAT_NAMES.forEach((s) => LEX.push([`⟦${s}⟧`, 'stat', s]));
+  STAT_POSTFIX.forEach((s) => LEX.push([`⟦${s}⟧`, 'statpost', s]));
+  ['≠', '>', '<', '≥', '≤'].forEach((s) => LEX.push([s, s]));
+  LEX.push(['•', 'dot'], ['ˣ√(', 'xroot']);
   Object.keys(CONVERSIONS).forEach((s) => LEX.push([s, 'conv', s]));
   Object.keys(FUNCS).forEach((s) => LEX.push([s, 'func', FUNCS[s]]));
   Object.keys(TEMPLATES).forEach((s) => LEX.push([s, 'tpl', s.slice(1)]));
@@ -495,10 +510,10 @@
   const tokenLenAfter = (s, p) => { const t = MULTI.find((x) => s.startsWith(x, p)); return t ? t.length : (p < s.length ? 1 : 0); };
 
   // ---------------------------------------------------------------- Phân tích cú pháp
-  const STARTS = new Set(['num', 'func', 'tpl', 'name', 'const', 'var', '(']);
+  const STARTS = new Set(['num', 'func', 'tpl', 'name', 'const', 'var', 'mvar', 'stat', '(']);
 
   class Parser {
-    constructor(src, opts) { this.toks = tokenize(src); this.i = 0; this.opts = opts; this.noCalculus = 0; }
+    constructor(src, opts) { this.toks = tokenize(src); this.i = 0; this.opts = opts; this.noCalculus = 0; this.marks = []; }
     get cur() { return this.toks[this.i]; }
     next() { return this.toks[this.i++]; }
     is(t) { return this.cur.t === t; }
@@ -513,7 +528,8 @@
         let l = this.expr();
         if (this.is('torect') || this.is('topol')) { const o = this.next(); if (!this.opts.complex) syntaxErr(o.pos); l = { k: 'fmt', a: l, v: o.t, pos: o.pos }; }
         let s = { type: 'expr', e: l };
-        if (this.accept('=')) {
+        if (this.opts.verify) s = this.chain(l);
+        else if (this.accept('=')) {
           const r = this.expr();
           s = l.k === 'var' ? { type: 'assign', name: l.v, e: r, l, r } : { type: 'rel', l, r };
         }
@@ -521,7 +537,22 @@
         stmts.push(s);
       } while (this.accept(':'));
       if (!this.is('end')) syntaxErr(this.cur.pos);
+      stmts.marks = this.marks;
       return stmts;
+    }
+    // Phương thức Verify: một hoặc nhiều dấu so sánh cùng chiều (tr. 175-177).
+    chain(first) {
+      const items = [first], rels = [], starts = [0];
+      while (RELATIONS[this.cur.t]) {
+        const o = this.next();
+        const dir = (t) => ('>≥'.includes(t) ? 1 : '<≤'.includes(t) ? -1 : t === '≠' ? 2 : 0);
+        if (rels.length && (rels.some((t) => t === '≠') || o.t === '≠' || rels.some((t) => dir(t) && dir(o.t) && dir(t) !== dir(o.t)))) syntaxErr(o.pos);
+        rels.push(o.t);
+        starts.push(this.cur.pos);
+        items.push(this.expr());
+      }
+      if (!rels.length) syntaxErr(this.cur.pos);
+      return { type: 'verify', items, rels, starts };
     }
     expr() {
       let a = this.term();
@@ -529,8 +560,17 @@
       return a;
     }
     term() {
+      let a = this.dot();
+      while (this.is('*') || this.is('/') || this.is('divr')) {
+        const o = this.next(), from = this.cur.pos, b = this.dot();
+        if (o.t === '/' && b.implied) this.marks.push([from, this.toks[this.i - 1].pos + (this.toks[this.i - 1].len || this.toks[this.i - 1].v.length)]);
+        a = { k: o.t, a, b, pos: o.pos };
+      }
+      return a;
+    }
+    dot() { // tích vô hướng, ưu tiên hơn × ÷ (tr. 183)
       let a = this.perm();
-      while (this.is('*') || this.is('/') || this.is('divr')) { const o = this.next(); a = { k: o.t, a, b: this.perm(), pos: o.pos }; }
+      while (this.is('dot')) { const o = this.next(); a = { k: 'dot', a, b: this.perm(), pos: o.pos }; }
       return a;
     }
     perm() {
@@ -550,7 +590,7 @@
           const p = this.toks[this.i - 1];
           if (p.t === 'num' || p.t === 'dms') syntaxErr(pos);
         }
-        a = { k: '*', a, b: this.conv(), pos };
+        a = { k: '*', a, b: this.conv(), pos, implied: true };
       }
       return a;
     }
@@ -580,8 +620,9 @@
         else if (o.t === 'pow{') { this.next(); const b = this.expr(); if (!this.accept('}')) syntaxErr(this.cur.pos); a = { k: 'pow', a, b, pos: o.pos }; }
         else if (o.t === 'sqr' || o.t === 'cube') { this.next(); a = { k: 'pow', a, b: { k: 'lit', v: exact(Exact.rat(o.t === 'sqr' ? 2n : 3n)) }, pos: o.pos }; }
         else if (o.t === 'pow') { this.next(); const m = this.accept('neg') || this.accept('-'); const b = this.primary(); a = { k: 'pow', a, b: m ? { k: 'neg', a: b, pos: m.pos } : b, pos: o.pos }; }
+        else if (o.t === 'xroot') { this.next(); const b = this.expr(); this.closeParen(); a = { k: 'root', a, b, pos: o.pos }; }
         else if (o.t === 'inv') { this.next(); a = { k: 'inv', a, pos: o.pos }; }
-        else if (o.t === '!' || o.t === '%' || o.t === 'eng' || o.t === 'deg' || o.t === 'rad' || o.t === 'gra') { this.next(); a = { k: o.t, a, v: o.v, pos: o.pos }; }
+        else if (o.t === '!' || o.t === '%' || o.t === 'eng' || o.t === 'deg' || o.t === 'rad' || o.t === 'gra' || o.t === 'statpost') { this.next(); a = { k: o.t, a, v: o.v, pos: o.pos }; }
         else if (o.t === 'dms') {
           const parts = [a];
           this.next();
@@ -622,6 +663,7 @@
         }
         case '(': { const e = this.expr(); this.closeParen(); return { k: 'paren', a: e, pos: o.pos }; }
         case 'var': return { k: 'var', v: o.v, pos: o.pos };
+        case 'mvar': case 'stat': return { k: o.t, v: o.v, pos: o.pos };
         case 'const': return { k: 'lit', v: real(CONSTANTS[o.v], o.pos), pos: o.pos };
         case 'name':
           if (o.v === 'pi') return { k: 'lit', v: exact(Exact.rat(1n, 1n, 1)), pos: o.pos };
@@ -705,7 +747,7 @@
 
   const cache = new Map();
   function parse(src, opts = {}) {
-    const key = (opts.complex ? 'c|' : 'r|') + src;
+    const key = (opts.complex ? 'c' : 'r') + (opts.verify ? 'v|' : '|') + src;
     let p = cache.get(key);
     if (!p) {
       if (!src.trim()) syntaxErr(0);
@@ -716,6 +758,34 @@
     return p;
   }
 
+  // Sau phím =, máy tự thêm ngoặc quanh phép nhân ngầm đứng sau dấu ÷: 6÷2(1+2) thành 6÷(2(1+2)) (tr. 17).
+  function impliedParens(src, opts = {}) {
+    const add = [];
+    for (const [a, b] of parse(src, opts).marks) add.push([a, '('], [b, ')']);
+    return add.sort((p, q) => q[0] - p[0] || (p[1] === '(' ? 1 : -1)).reduce((s, [p, c]) => s.slice(0, p) + c + s.slice(p), src);
+  }
+
+  // Dạng thập phân tuần hoàn "0.‹142857›" của số hữu tỉ, hoặc null (điều kiện ở tr. 29).
+  function formatRecurring(ex) {
+    const q = ex && ex.rational();
+    if (!q) return null;
+    const n = babs(q[0]), d = q[1], whole = n / d;
+    if (!formatExact(ex, { mixed: true })) return null;
+    let den = d, k = 0;
+    while (den % 10n === 0n) { den /= 10n; k++; }
+    while (den % 5n === 0n) { den /= 5n; k++; }
+    while (den % 2n === 0n) { den /= 2n; k++; }
+    if (den === 1n) return null;
+    let rem = n % d, s = '';
+    for (let i = 0; i < k; i++) { rem *= 10n; s += rem / d; rem %= d; }
+    // k là cận trên của phần không tuần hoàn; bớt lại cho đúng
+    const start = rem;
+    let rep = '';
+    do { rem *= 10n; rep += rem / d; rem %= d; if (rep.length > 14) return null; } while (rem !== start);
+    while (s && s[s.length - 1] === rep[rep.length - 1]) { rep = s[s.length - 1] + rep.slice(0, -1); s = s.slice(0, -1); }
+    return whole.toString().length + s.length + rep.length > 14 ? null : `${q[0] < 0n ? '-' : ''}${whole}.${s}‹${rep}›`;
+  }
+
   // ---------------------------------------------------------------- Tính cây
   function ev(n, c) {
     const pos = n.pos;
@@ -724,6 +794,8 @@
       case 'paren': return ev(n.a, c);
       case 'var': return c.bound && n.v === 'x' ? c.bound : getVar(c, n.v);
       case 'Ans': case 'PreAns': return getVar(c, n.k);
+      case 'stat': if (!c.stat) syntaxErr(pos); return c.stat(n.v, null, pos);
+      case 'statpost': if (!c.stat) syntaxErr(pos); return c.stat(n.v, needReal(ev(n.a, c), pos), pos);
       case 'ran': { const r = Math.floor(Math.random() * 1000); return exact(Exact.rat(BigInt(r), 1000n)); }
       case 'neg': return neg(ev(n.a, c));
       case '+': return add(ev(n.a, c), ev(n.b, c), pos);
@@ -825,6 +897,7 @@
       case 'pol': return toPolar(x, a[1], c, pos).r;
       case 'rec': return polar(x, a[1], c, pos).x;
       case 'conj': return neg({ ...x, re: -x.re, ex: x.ex && x.ex.neg() });
+      case 'normP': case 'normQ': case 'normR': if (!c.stat) syntaxErr(pos); return c.stat(name, x, pos);
       case 'arg': return argOf(x, c, pos);
       case 'rep': return { re: x.re, im: 0, ex: x.ex, exi: null };
       case 'imp': return { re: x.im, im: 0, ex: imEx(x), exi: null };
@@ -943,12 +1016,13 @@
 
   // ---------------------------------------------------------------- Giao diện tính toán
   function context(opts) {
-    return { vars: opts.vars || {}, exactVars: opts.exactVars, angle: opts.angle || 'DEG', complex: !!opts.complex, round: opts.round, flags: { loose: false } };
+    return { vars: opts.vars || {}, exactVars: opts.exactVars, angle: opts.angle || 'DEG', complex: !!opts.complex, round: opts.round, stat: opts.stat, flags: { loose: false } };
   }
   // Tính một câu lệnh. Trả về {value, kind, ...} — kind: 'value' | 'assign' | 'remainder' | 'pol' | 'rec'.
   function evalStatement(s, opts = {}) {
     const c = context(opts);
     if (s.type === 'rel') syntaxErr(s.r.pos);
+    if (s.type === 'verify') syntaxErr(s.start);
     const e = s.e, bare = e.k === 'paren' ? e.a : e;
     let out = null;
     if (bare.k === 'divr') {
@@ -1104,7 +1178,7 @@
     if (den >= 100n) return null;
     const parts = L.map(([r, n, d]) => [r, (n * den) / d]);
     for (const [r, k] of parts) if ((r !== 1 && (babs(k) >= 100n || r >= 1000)) || babs(k) >= 1000n) return null;
-    parts.sort((p, q2) => (p[1] < 0n ? 1 : 0) - (q2[1] < 0n ? 1 : 0) || (p[0] === 1 ? 1 : 0) - (q2[0] === 1 ? 1 : 0) || q2[0] - p[0]);
+    parts.sort((p, q2) => (q2[0] === 1 ? 1 : 0) - (p[0] === 1 ? 1 : 0) || (p[1] < 0n ? 1 : 0) - (q2[1] < 0n ? 1 : 0) || q2[0] - p[0]);
     let s = '';
     parts.forEach(([r, k], i) => {
       const m = babs(k);
@@ -1161,6 +1235,9 @@
   }
 
   return {
+    evalNode: (n, opts = {}) => { const c = context(opts); return snap(ev(n, c), c.flags.loose ? 1e-11 : 3e-15); },
+    ops: { real, exact, from, cplx, add, neg, mul, div, sqrt, power, modulus, snap }, nearRational,
+    impliedParens, formatRecurring,
     CasioError, Exact, CONSTANTS, CONVERSIONS, VARS, parse, variablesOf, evalStatement, compileX, solve,
     format, formatNumber, formatExact, formatDMS, roundTo, factorize, tokenLenBefore, tokenLenAfter,
     makeReal: (x) => from(x, numToExact(x))

@@ -2,6 +2,17 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## Máy tính Casio fx-580VN X: làm lại màn hình và 12 phương thức theo sách hướng dẫn (28/12/2026)
+
+- **Màn hình:** vẽ lại theo lưới 192×63 chấm. Biểu thức sát góc trái trên, kết quả góc phải dưới, cùng cỡ chữ; AC cho màn hình trống; menu, cài đặt, OPTN, hằng số, đổi đơn vị, thông báo lỗi dùng chữ tiếng Việt của máy.
+- **12 phương thức:** thêm Đúng/Sai; làm lại Phương trình, Bất phương trình, Tỉ lệ thức, Bảng giá trị, Thống kê, Phân phối, Ma trận, Vectơ, Hệ đếm. Ô nhập nhận phân số, căn, π, biến nhớ; nghiệm giữ dạng căn.
+- **Sửa lỗi:** đủ 21 lỗi liệt kê trong phương án sửa (vô nghiệm bị báo vô số nghiệm, nghiệm bội, Inverse Normal, định thức sai kích thước, phép tính Base-N...).
+- **Dán A4 và chụp LCD:** ảnh dán vào trang giống đúng màn hình đang hiện, trước đây chỉ là chữ vẽ lại.
+- **Tệp mới:** `casio-modes.js` (tính), `casio-screens.js` (màn hình). `index.html` bớt hơn 4000 dòng mã cũ.
+- **Kiểm thử:** `node --test tests/*.test.js` (31 ca) và `node tests/casio-keys.js` (107 ca bấm phím).
+- **Thay đổi:** Bảng tính không có trên fx-580VN X nên không còn trong menu; vẫn mở được bằng MENU rồi phím `sin`.
+- **Hạn chế:** chưa đối chiếu với máy thật, các điểm cần xem ghi trong `docs/STATUS.md`.
+
 ## Máy tính Casio fx-580VN X: lõi tính toán mới (28/12/2026)
 
 - **Lõi mới `web/casio-580/casio-core.js`:** bộ phân tích cú pháp riêng theo bảng ưu tiên trang 183-184 của sách hướng dẫn, thay cho cách thay thế chuỗi rồi chạy `new Function`. Giữ kết quả chính xác dạng phân số, căn thức, bội của π.

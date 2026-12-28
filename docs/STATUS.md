@@ -9,7 +9,8 @@
 - **Tính năng mới:** phím CALC, SOLVE nhiều biến, đa câu lệnh, ∏, ký hiệu kỹ thuật, Fix/Sci/Norm, dạng cực số phức, RECALL theo phím biến, báo đúng vị trí lỗi.
 - **Hiển thị:** cận tích phân không đè nhau, cận dưới của ∑ không bị cắt, số mũ không bị cụt, Pol/Rec hiện hai dòng.
 - **Kiểm thử:** `node --test tests/*.test.js` và `node tests/casio-keys.js`.
-- **Hạn chế:** chưa đối chiếu với máy thật; hệ số trong Phương trình chưa nhập được phân số hoặc căn; Base-N chưa có phép tính.
+- **Màn hình và 12 phương thức (cùng ngày):** làm lại theo hình trong sách hướng dẫn; phần tính ở `casio-modes.js`, phần màn hình ở `casio-screens.js`. Đủ 31 ca tính và 107 ca bấm phím. Đã thử trong app Nét, gồm cả nút Dán A4.
+- **Hạn chế:** chưa đối chiếu với máy thật, xem danh sách ở mục 3.
 
 ## 1. Giai đoạn hiện tại
 - **Đã hoàn thành:** 
@@ -865,6 +866,13 @@
     - Cụm thu phóng Zoom và nút `Vừa ngang` đặt ở góc phải thanh đáy.
 
 ## 3. Lỗi & Hạn chế đang ghi nhận
+- **Casio fx-580VN X, cần bấm trên máy thật để xác nhận:**
+  1. Phương trình bậc 3 có nghiệm phức (ví dụ x³+x=0): đang hiện nghiệm thực trước, rồi tới hai nghiệm phức.
+  2. Bất phương trình x²>0: đang hiện dòng trên `x≠a`, dòng dưới `x≠0`.
+  3. Tứ phân vị khi số dữ liệu lẻ (ví dụ 1; 2; 3; 4; 10): đang ra Q₁=1.5, Q₃=7.
+  4. Số tuần hoàn 2÷3 sau khi bấm S⇔D: đang hiện dạng `0.‹6›`.
+  5. Số phức thập phân dài: đang tách phần thực và phần ảo thành hai dòng.
+  6. Chữ tiếng Việt của Lỗi đối số, Lỗi phạm vi, "Không ngh thực" (không có nghiệm thực), và danh sách hằng số nguyên tử trang 2.
 - Trình duyệt tích hợp môi trường gặp lỗi tải driver Playwright (`open_browser_url`). Bạn có thể mở trực tiếp tệp `web/index.html` bằng Safari hoặc Chrome trên máy macOS để trải nghiệm đầy đủ.
 
 ## 4. Hành động tiếp theo
