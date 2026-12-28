@@ -2,6 +2,12 @@
 
 **Cập nhật lần cuối:** 28/12/2026
 
+## Bổ sung Phần B — Mục 5: Viết bằng ngón tay & chống tì tay (28/12/2026)
+
+- Thêm nút bật/tắt **Viết bằng ngón tay** trên thanh công cụ (chỉ hiện trên thiết bị cảm ứng, mặc định tắt, lưu `localStorage`).
+- Hủy chấm mực ngón 1 khi đặt ngón 2 (`cancelActiveStroke`), hủy ngay kéo giấy khi bút chạm và chặn mọi chạm tay trong lúc viết + 500ms sau khi nhấc bút.
+- Kiểm thử: `tests/touch-palm.test.js`. *(Chưa thử trên máy tính bảng thật).*
+
 ## Bổ sung Phần B — Mục 4: Danh sách bài giảng & lưu luôn tệp PDF (28/12/2026)
 
 - Thêm cửa sổ **Bài giảng của tôi** trong menu `Tệp` (`MyLecturesModal.tsx`), quản lý nhiều bài giảng độc lập (`projects_index_v1`, `project_data:<id>`, `project_pdf:<id>`) trên cùng IndexedDB version 1.

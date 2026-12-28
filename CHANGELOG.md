@@ -2,6 +2,13 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## Bổ sung Mục 5: Viết bằng ngón tay & chống tì tay chuẩn hơn (28/12/2026)
+
+- **Nút "Viết bằng ngón tay":** thêm trên thanh công cụ bên trái, chỉ hiển thị trên thiết bị có cảm ứng (`ontouchstart` / `maxTouchPoints` / `pointer: coarse`), mặc định tắt và nhớ lựa chọn vào `localStorage`.
+- **Hủy chấm mực ngón 1 khi đặt ngón 2:** bổ sung `cancelActiveStroke()` và `onToolCancel`, khi đang bật viết bằng ngón tay mà đặt ngón thứ hai xuống để kéo/phóng to thì xóa ngay chấm mực ngón đầu vừa chạm.
+- **Ưu tiên bút & chặn tì lòng bàn tay (`500ms`):** khi bút (`pen`) vừa chạm giấy sẽ hủy ngay mọi thao tác kéo giấy của bàn tay đang diễn ra, đồng thời bỏ qua mọi điểm chạm tay (`touch`) trong suốt lúc bút đang viết và `500ms` sau khi nhấc bút cho đến khi nhấc tay lên.
+- **Kiểm thử:** thêm `tests/touch-palm.test.js` (chưa thử trên máy tính bảng thật).
+
 ## Bổ sung Mục 4: Danh sách bài giảng ("Bài giảng của tôi") & lưu luôn tệp PDF (28/12/2026)
 
 - **Menu Tệp → "Bài giảng của tôi":** hiển thị danh sách tất cả bài giảng (tên bài, ngày giờ sửa, số trang, tên PDF nếu có) với các nút Mở, Tạo mới, Xóa (có hộp thoại xác nhận).
