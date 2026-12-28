@@ -2,6 +2,12 @@
 
 **Cập nhật lần cuối:** 28/12/2026
 
+## Bổ sung Phần B — Mục 7: Chép, Cắt, Dán, Nhân đôi (28/12/2026)
+
+- Hỗ trợ đủ phím `Ctrl/⌘+C/X/V/D/A`, `Esc` và nút **Chép / Nhân đôi / Dán** cho máy tính bảng (áp dụng nét, chữ, ảnh không phải PDF, hình 2D DAG, khối 3D).
+- Tự mở rộng thành phần liên thông khi nhân đôi hình 2D và đổi mới mã + `parents` để tách hoàn toàn khỏi hình gốc; hỗ trợ chép xuyên bài giảng qua bộ đệm cục bộ và 1 lần Hoàn tác.
+- Kiểm thử: `tests/clipboard-duplicate.test.js`.
+
 ## Bổ sung Phần B — Mục 6: Xóa trang & tự thêm trang thông minh (28/12/2026)
 
 - Thêm nút **Xóa trang này** cạnh nút `+ Trang` (khóa khi còn 1 trang); xóa đủ mọi lớp (nét, chữ, ảnh, hình 2D, khối 3D, trang PDF) và dồn trang sau lên đúng 1592 đơn vị kể cả đối tượng đã khóa; 1 lần Hoàn tác khôi phục trọn vẹn.

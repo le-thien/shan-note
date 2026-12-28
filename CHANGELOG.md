@@ -2,6 +2,14 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## Bổ sung Mục 7: Chép, Cắt, Dán, Nhân đôi & Chọn cả trang (28/12/2026)
+
+- **Phím tắt đầy đủ:** `Ctrl/⌘+C` (Chép), `Ctrl/⌘+X` (Cắt), `Ctrl/⌘+V` (Dán — vẫn ưu tiên dán ảnh từ ngoài vào), `Ctrl/⌘+D` (Nhân đôi), `Ctrl/⌘+A` (Chọn cả trang đang xem), `Esc` (Bỏ chọn). Khi đang gõ trong ô nhập chữ, các phím này hoạt động bình thường với văn bản.
+- **Nút cảm ứng cho máy tính bảng:** thêm nút **Chép**, **Nhân đôi**, **Dán** trên thanh tác vụ dưới đáy khi đang chọn đối tượng và nút **Dán đối tượng đã chép** trong bảng công cụ Chọn.
+- **Nhân đôi hình học 2D thông minh (`ClipboardCloner.ts`):** chọn 1 cạnh/đỉnh của tam giác rồi nhân đôi sẽ tự kéo theo toàn bộ hình liên kết, cấp mã mới và nối lại toàn bộ `parents` sang bản sao (kéo bản sao không làm hình gốc chạy theo). Không nhân đôi trang PDF.
+- **Chép/dán xuyên trang & xuyên bài giảng:** lưu bộ đệm cục bộ dùng chung; dán cùng trang sẽ lệch nhẹ `(+28, +28)` và tự chọn sẵn, dán ở trang khác sẽ căn giữa khung nhìn hiện tại; 1 lần Hoàn tác xóa trọn bản sao.
+- **Kiểm thử:** thêm `tests/clipboard-duplicate.test.js`.
+
 ## Bổ sung Mục 6: Xóa trang & chống tự thêm trang trống vô hạn (28/12/2026)
 
 - **Nút "Xóa trang này":** đặt ngay cạnh nút `+ Trang` trên thanh trên cùng; khi bài chỉ còn 1 trang thì tự khóa không cho xóa.
