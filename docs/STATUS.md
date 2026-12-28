@@ -2,6 +2,12 @@
 
 **Cập nhật lần cuối:** 28/12/2026
 
+## Bổ sung Phần B — Mục 6: Xóa trang & tự thêm trang thông minh (28/12/2026)
+
+- Thêm nút **Xóa trang này** cạnh nút `+ Trang` (khóa khi còn 1 trang); xóa đủ mọi lớp (nét, chữ, ảnh, hình 2D, khối 3D, trang PDF) và dồn trang sau lên đúng 1592 đơn vị kể cả đối tượng đã khóa; 1 lần Hoàn tác khôi phục trọn vẹn.
+- Chỉ tự thêm trang khi cuộn nếu trang cuối đã có nội dung.
+- Kiểm thử: `tests/delete-page.test.js` (tổng 44 ca kiểm thử Node đều đạt).
+
 ## Bổ sung Phần B — Mục 5: Viết bằng ngón tay & chống tì tay (28/12/2026)
 
 - Thêm nút bật/tắt **Viết bằng ngón tay** trên thanh công cụ (chỉ hiện trên thiết bị cảm ứng, mặc định tắt, lưu `localStorage`).

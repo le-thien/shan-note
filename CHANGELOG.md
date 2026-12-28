@@ -2,6 +2,13 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## Bổ sung Mục 6: Xóa trang & chống tự thêm trang trống vô hạn (28/12/2026)
+
+- **Nút "Xóa trang này":** đặt ngay cạnh nút `+ Trang` trên thanh trên cùng; khi bài chỉ còn 1 trang thì tự khóa không cho xóa.
+- **Xóa sạch & dồn trang sau lên 1592 đơn vị (1560 + 32):** xóa toàn bộ nét bút, ô chữ, ảnh, hình 2D, khối 3D và trang PDF trên trang bị xóa, đồng thời dồn toàn bộ nội dung các trang sau lên (kể cả ảnh và trang PDF đã khóa). Một lần bấm **Hoàn tác** trả lại nguyên vẹn mọi đối tượng về đúng vị trí cũ.
+- **Chống tự đẻ trang trống khi cuộn:** `checkViewportAutoPagination` chỉ tự thêm trang mới khi **trang cuối đã có nội dung** (cuộn mãi ở cuối bài trống sẽ không làm tăng số trang).
+- **Kiểm thử:** thêm `tests/delete-page.test.js`.
+
 ## Bổ sung Mục 5: Viết bằng ngón tay & chống tì tay chuẩn hơn (28/12/2026)
 
 - **Nút "Viết bằng ngón tay":** thêm trên thanh công cụ bên trái, chỉ hiển thị trên thiết bị có cảm ứng (`ontouchstart` / `maxTouchPoints` / `pointer: coarse`), mặc định tắt và nhớ lựa chọn vào `localStorage`.
