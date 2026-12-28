@@ -2,6 +2,12 @@
 
 **Cập nhật lần cuối:** 28/12/2026
 
+## Sửa lỗi Phần A — Mục 2: Xuất PDF / In bài giảng A4 (28/12/2026)
+
+- Chuyển sang in nội trang bằng `#net-print-root` + `@media print` + `afterprint` (hết lỗi chặn popup và hết lặp công thức KaTeX).
+- Kết xuất trực tiếp toàn bộ trang PDF từ `pdfDoc.getPage(...)`, bỏ trang trống cuối bài (giữ trang trống giữa), chuẩn hóa cỡ chữ `1100 đơn vị = 210mm`, báo lỗi rõ khi vẽ trang thất bại.
+- Kiểm thử: `tests/pdf-export.test.js`.
+
 ## Sửa lỗi Phần A — Mục 1: Công cụ Chữ (T) (28/12/2026)
 
 - Đặt ô chữ tại `pointerup`, không đẩy ô trống vào lịch sử hoàn tác hay bộ nhớ lưu, đặt `width: max-content` (tối đa 680px).

@@ -2,6 +2,15 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## Sửa lỗi Mục 2: Xuất PDF / In bài giảng A4 (28/12/2026)
+
+- **Bỏ mở cửa sổ bật lên (`window.open`):** dựng trang in ngay trong vùng ẩn `#net-print-root` của trang hiện tại kết hợp `@media print`, gọi `window.print()` và dọn sạch ở sự kiện `afterprint`. Khắc phục triệt để lỗi báo chặn popup và lỗi mất CSS/font KaTeX làm lặp công thức toán.
+- **Vẽ đủ mọi trang PDF cần xuất:** hàm `renderExportRegionAsync` kết xuất trực tiếp từng trang từ `pdfDoc.getPage(...)` thay vì chỉ lấy từ bộ nhớ đệm LRU, nên PDF nhiều trang vừa mở (chưa cuộn) vẫn in đủ toàn bộ.
+- **Bỏ trang trống cuối bài, giữ trang trống ở giữa:** tự động cắt bỏ các trang trắng thừa ở cuối tài liệu (luôn giữ tối thiểu 1 trang).
+- **Đúng tỉ lệ cỡ chữ trên bản in A4:** quy đổi theo tỉ lệ chính xác `1100 đơn vị ↔ 210mm` (thay cho hệ số `0.72pt` bị phóng to ~1,3 lần).
+- **Báo lỗi rõ ràng:** nếu bất kỳ trang nào vẽ lỗi sẽ báo cụ thể và không mở hộp thoại in bản thiếu.
+- **Kiểm thử:** thêm `tests/pdf-export.test.js`.
+
 ## Sửa lỗi Mục 1: Công cụ Chữ (T) (28/12/2026)
 
 - **Đặt ô chữ ở `pointerup`:** không còn bị canvas cướp mất con trỏ gõ ngay khi nhấp đặt ô chữ; khung nhập tự focus ổn định.
