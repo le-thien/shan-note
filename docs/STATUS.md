@@ -2,6 +2,14 @@
 
 **Cập nhật lần cuối:** 28/12/2026
 
+## Sửa lỗi Phần A — Mục 3: Chống mất bài (28/12/2026)
+
+- **3d:** mã hình 2D và khối 3D dùng `crypto.randomUUID()` qua `UniqueId.ts`, khử trùng mã khối 3D khi mở bài cũ.
+- **3b:** khóa bài theo tab bằng Web Locks (`navigator.locks`, có thử lại khi reload); tab thứ hai mở trang độc lập không ghi đè tab đầu.
+- **3c:** giữ sẵn kết nối IndexedDB, ghi ngay ở `visibilitychange`/`pagehide`, ép lưu tối đa mỗi 8 giây khi viết liên tục, không ghi đè bài trống nếu đọc kho lỗi, cảnh báo rõ khi lưu lỗi/đầy bộ nhớ.
+- **3a (tạm thời):** `"Ghi chú mới"` tự tải tệp sao lưu `.net` trước khi xóa (sẽ hoàn thiện danh sách bài ở Mục 4).
+- Kiểm thử: `tests/data-safety.test.js` (tổng 39 ca kiểm thử Node đều đạt).
+
 ## Sửa lỗi Phần A — Mục 2: Xuất PDF / In bài giảng A4 (28/12/2026)
 
 - Chuyển sang in nội trang bằng `#net-print-root` + `@media print` + `afterprint` (hết lỗi chặn popup và hết lặp công thức KaTeX).

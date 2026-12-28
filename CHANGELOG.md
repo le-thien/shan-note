@@ -2,6 +2,17 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## Sửa lỗi Mục 3: Chống mất bài (3a tạm thời, 3b, 3c, 3d) (28/12/2026)
+
+- **3d (Chống trùng mã hình 2D và khối 3D):** chuyển toàn bộ mã đỉnh/hình 2D và khối 3D sang `crypto.randomUUID()` (có dự phòng timestamp + random) trong `UniqueId.ts`, không còn quay về bộ đếm 0 sau khi tải lại trang. Khi mở bài cũ có hai khối 3D trùng mã (`solid_1`), tự động cấp mã mới cho khối thứ hai.
+- **3b (Chống ghi đè khi mở 2 tab):** khóa bài đang mở bằng Web Locks (`navigator.locks`, thử lại vài lần khi vừa tải lại trang). Tab thứ hai thấy bài đang mở sẽ mở ghi chú mới độc lập, không ghi đè kho chung và báo rõ cho người dùng.
+- **3c (Không mất nét cuối khi đóng/tải lại trang & chống lỗi kho):**
+  - Giữ kết nối IndexedDB mở sẵn để ghi đồng bộ ngay trong sự kiện `visibilitychange` và `pagehide`.
+  - Khi viết liên tục, bảo đảm lưu tối thiểu 8 giây một lần (không bị hoãn vô hạn).
+  - Nếu đọc kho IndexedDB bị lỗi, tự động khóa chức năng tự lưu để không ghi đè bài trống lên bài cũ; nếu lưu lỗi hoặc đầy bộ nhớ (`QuotaExceededError`), báo rõ và nhắc tải tệp `.net`.
+- **3a (Tạm thời chờ Mục 4):** nút `"Ghi chú mới"` tự động tải một tệp sao lưu `.net` của bài đang có trước khi xóa trắng trang.
+- **Kiểm thử:** thêm `tests/data-safety.test.js`.
+
 ## Sửa lỗi Mục 2: Xuất PDF / In bài giảng A4 (28/12/2026)
 
 - **Bỏ mở cửa sổ bật lên (`window.open`):** dựng trang in ngay trong vùng ẩn `#net-print-root` của trang hiện tại kết hợp `@media print`, gọi `window.print()` và dọn sạch ở sự kiện `afterprint`. Khắc phục triệt để lỗi báo chặn popup và lỗi mất CSS/font KaTeX làm lặp công thức toán.
