@@ -1,5 +1,5 @@
 // Auto-generated at build time by vite.config.ts — DO NOT EDIT MANUALLY
-const CACHE_NAME = "net-offline-db087d73ee";
+const CACHE_NAME = "net-offline-abab5cd69e";
 const PRECACHE_URLS = [
   "./",
   "./assets/KaTeX_AMS-Regular-BQhdFMY1.woff2",
@@ -61,7 +61,7 @@ const PRECACHE_URLS = [
   "./assets/KaTeX_Typewriter-Regular-C0xS9mPB.woff",
   "./assets/KaTeX_Typewriter-Regular-CO6r4hn1.woff2",
   "./assets/KaTeX_Typewriter-Regular-D3Ib7_Hf.ttf",
-  "./assets/index-BjI-EXlS.js",
+  "./assets/index-BVmJjcfm.js",
   "./assets/index-CgeWMnts.css",
   "./assets/pdf.worker.min-yatZIOMy.mjs",
   "./casio-580/casio-core.js",
