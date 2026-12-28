@@ -2,6 +2,17 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## Sửa lỗi Mục 1: Công cụ Chữ (T) (28/12/2026)
+
+- **Đặt ô chữ ở `pointerup`:** không còn bị canvas cướp mất con trỏ gõ ngay khi nhấp đặt ô chữ; khung nhập tự focus ổn định.
+- **Ô trống không vào lịch sử hoàn tác:** tạo ghi chú nháp tạm khi đang gõ; nếu bấm ra ngoài mà chưa gõ gì thì tự hủy, không lưu và không làm thay đổi nút Hoàn tác. Chỉ khi gõ nội dung mới tạo 1 bước `"Chèn chữ"`.
+- **Không bóp hẹp dòng chữ:** đặt `width: max-content` kèm `max-width: 680px` cho khung ghi chú chữ.
+- **Khoanh vùng, tẩy cả nét và dời trang PDF:**
+  - Chọn khung chữ nhật và Lasso chọn được cả chữ, kéo và xóa cùng nhóm (1 bước Hoàn tác).
+  - `"Tẩy cả nét"` chạm vào ô chữ sẽ xóa ô chữ đó (có Hoàn tác); `"Tẩy một phần"` và `"Chỉ tẩy dạ quang"` không đụng đến chữ.
+  - Dời trang PDF thì các ô chữ nằm trên trang đó di chuyển theo cùng nét bút.
+- **Kiểm thử:** thêm `tests/text-note.test.js`.
+
 ## Máy tính Casio fx-580VN X: làm lại màn hình và 12 phương thức theo sách hướng dẫn (28/12/2026)
 
 - **Màn hình:** vẽ lại theo lưới 192×63 chấm. Biểu thức sát góc trái trên, kết quả góc phải dưới, cùng cỡ chữ; AC cho màn hình trống; menu, cài đặt, OPTN, hằng số, đổi đơn vị, thông báo lỗi dùng chữ tiếng Việt của máy.

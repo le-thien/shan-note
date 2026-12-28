@@ -2,6 +2,12 @@
 
 **Cập nhật lần cuối:** 28/12/2026
 
+## Sửa lỗi Phần A — Mục 1: Công cụ Chữ (T) (28/12/2026)
+
+- Đặt ô chữ tại `pointerup`, không đẩy ô trống vào lịch sử hoàn tác hay bộ nhớ lưu, đặt `width: max-content` (tối đa 680px).
+- Tích hợp ô chữ vào chọn nhóm (khung chữ nhật + Lasso), kéo/xóa nhóm có Hoàn tác, tẩy bằng chế độ `"Tẩy cả nét"` (không ảnh hưởng bởi Tẩy một phần / Chỉ tẩy dạ quang), và đi theo khi dời trang PDF.
+- Kiểm thử: `tests/text-note.test.js` cùng 31 ca Casio.
+
 ## 0. Máy tính Casio fx-580VN X: lõi tính toán mới (28/12/2026)
 
 - **Lõi mới `web/casio-580/casio-core.js`:** bộ phân tích cú pháp riêng theo bảng ưu tiên trang 183-184 của sách hướng dẫn, thay cho cách thay thế chuỗi rồi chạy `new Function`. Giữ kết quả chính xác dạng phân số, căn thức, bội của π.
