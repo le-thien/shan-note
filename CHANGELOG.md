@@ -2,6 +2,14 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## Bổ sung Mục 4: Danh sách bài giảng ("Bài giảng của tôi") & lưu luôn tệp PDF (28/12/2026)
+
+- **Menu Tệp → "Bài giảng của tôi":** hiển thị danh sách tất cả bài giảng (tên bài, ngày giờ sửa, số trang, tên PDF nếu có) với các nút Mở, Tạo mới, Xóa (có hộp thoại xác nhận).
+- **Hoàn thiện Mục 3a:** bấm "Ghi chú mới" hoặc "Mở tệp .net" sẽ tạo bài mới trong danh sách thay vì ghi đè bài đang mở; tự lưu bài hiện tại trước khi chuyển bài và tạm ngừng tự lưu trong lúc đang mở bài.
+- **Lưu luôn tệp PDF theo từng bài trong IndexedDB & tệp `.net`:** mở lại bài thì PDF tự hiện đúng vị trí các trang đã dời/xóa; nếu đổi bài khi PDF đang nạp dở thì hủy bản nạp cũ để không rơi sang bài khác; tệp `.net` cũ không có PDF vẫn mở bình thường.
+- **Chuyển đổi an toàn bài cũ:** lần đầu mở bản mới tự sao chép 1 lần bài cũ từ `latest_project` (có khóa `net-studio-pro:migrate_v1` chống chạy lặp 2 tab), **không xóa, không ghi đè `latest_project` và giữ nguyên IndexedDB version 1**.
+- **Kiểm thử:** thêm `tests/lectures-library.test.js`.
+
 ## Sửa lỗi Mục 3: Chống mất bài (3a tạm thời, 3b, 3c, 3d) (28/12/2026)
 
 - **3d (Chống trùng mã hình 2D và khối 3D):** chuyển toàn bộ mã đỉnh/hình 2D và khối 3D sang `crypto.randomUUID()` (có dự phòng timestamp + random) trong `UniqueId.ts`, không còn quay về bộ đếm 0 sau khi tải lại trang. Khi mở bài cũ có hai khối 3D trùng mã (`solid_1`), tự động cấp mã mới cho khối thứ hai.

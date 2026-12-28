@@ -47,7 +47,7 @@ test('Mục 3a/3b/3c: bản đóng gói có Web Locks, visibilitychange/pagehide
   assert.ok(jsFile);
   const js = fs.readFileSync(path.join(assetsDir, jsFile), 'utf8');
 
-  assert.ok(js.includes('net-studio-pro:doc:latest_project'), 'Thiếu khóa Web Locks cho bài đang mở');
+  assert.ok(js.includes('net-studio-pro:doc:'), 'Thiếu khóa Web Locks cho bài đang mở');
   assert.ok(js.includes('visibilitychange'), 'Thiếu tự lưu khi trang bị ẩn (visibilitychange)');
   assert.ok(js.includes('pagehide'), 'Thiếu tự lưu khi rời trang (pagehide)');
   assert.ok(js.includes('randomUUID'), 'Thiếu tạo mã không trùng bằng randomUUID');

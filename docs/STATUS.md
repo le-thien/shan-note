@@ -2,6 +2,12 @@
 
 **Cập nhật lần cuối:** 28/12/2026
 
+## Bổ sung Phần B — Mục 4: Danh sách bài giảng & lưu luôn tệp PDF (28/12/2026)
+
+- Thêm cửa sổ **Bài giảng của tôi** trong menu `Tệp` (`MyLecturesModal.tsx`), quản lý nhiều bài giảng độc lập (`projects_index_v1`, `project_data:<id>`, `project_pdf:<id>`) trên cùng IndexedDB version 1.
+- Giữ nguyên khóa cũ `latest_project` (chỉ sao chép 1 lần có khóa Web Locks); lưu nhị phân PDF theo từng bài và đính kèm Base64 vào tệp `.net`; hủy nạp PDF cũ nếu đổi bài giữa chừng.
+- Kiểm thử: `tests/lectures-library.test.js`.
+
 ## Sửa lỗi Phần A — Mục 3: Chống mất bài (28/12/2026)
 
 - **3d:** mã hình 2D và khối 3D dùng `crypto.randomUUID()` qua `UniqueId.ts`, khử trùng mã khối 3D khi mở bài cũ.
