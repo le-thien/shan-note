@@ -1,6 +1,15 @@
 # Trạng thái dự án Nét (Status Tracking)
 
-**Cập nhật lần cuối:** 01/12/2026
+**Cập nhật lần cuối:** 28/12/2026
+
+## 0. Máy tính Casio fx-580VN X: lõi tính toán mới (28/12/2026)
+
+- **Lõi mới `web/casio-580/casio-core.js`:** bộ phân tích cú pháp riêng theo bảng ưu tiên trang 183-184 của sách hướng dẫn, thay cho cách thay thế chuỗi rồi chạy `new Function`. Giữ kết quả chính xác dạng phân số, căn thức, bội của π.
+- **Sửa phép tính sai:** `ln(5)`, `2π`, `−2²`, `2sin(30)`, `e^1`, `(2+1)!`, `2A`, độ phút giây, `6÷2(1+2)`, `tan(90)`, `1÷0`, toàn bộ phép tính số phức; bấm tiếp `×3` sau kết quả nay dùng `Ans`.
+- **Tính năng mới:** phím CALC, SOLVE nhiều biến, đa câu lệnh, ∏, ký hiệu kỹ thuật, Fix/Sci/Norm, dạng cực số phức, RECALL theo phím biến, báo đúng vị trí lỗi.
+- **Hiển thị:** cận tích phân không đè nhau, cận dưới của ∑ không bị cắt, số mũ không bị cụt, Pol/Rec hiện hai dòng.
+- **Kiểm thử:** `node --test tests/*.test.js` và `node tests/casio-keys.js`.
+- **Hạn chế:** chưa đối chiếu với máy thật; hệ số trong Phương trình chưa nhập được phân số hoặc căn; Base-N chưa có phép tính.
 
 ## 1. Giai đoạn hiện tại
 - **Đã hoàn thành:** 

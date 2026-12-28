@@ -228,6 +228,23 @@
       flex: 0 0 auto;
     }
     .screen-expression::-webkit-scrollbar { display: none; }
+    /* Chữ thường, phân số, ∫, ∑ cùng canh theo đường giữa */
+    .expr-line {
+      display: inline-flex;
+      align-items: center;
+      flex: 0 0 auto;
+      white-space: pre;
+    }
+    /* Kết quả hai giá trị (Pol, Rec, ÷R): mỗi giá trị một dòng */
+    .result-pair {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: calc(2px * var(--lcd-scale, 1));
+      font-size: 0.76em;
+      line-height: 1.05;
+    }
+    .result-pair > span { display: inline-flex; align-items: center; }
 
     /* Common Result Container - Always bottom-aligned! */
     .screen-result {
@@ -264,6 +281,7 @@
       max-height: 100%;
       height: auto;
       align-items: flex-start;
+      padding-top: calc(5px * var(--lcd-scale, 1));
     }
     .view-normal.mode-input .screen-result {
       display: none !important;
@@ -272,7 +290,7 @@
     /* Mode: Result (After equals: Expression compact at top WITHOUT cursor, Result prominent at bottom) */
     .view-normal.mode-result .screen-expression {
       flex: 0 0 auto;
-      max-height: 42%;
+      max-height: 60%;
       font-size: calc(13px * var(--lcd-scale, 1));
       align-items: flex-start;
       padding-top: calc(5px * var(--lcd-scale, 1));
@@ -499,7 +517,8 @@
       display: inline-flex;
       flex-direction: column;
       justify-content: space-between;
-      height: 25px;
+      min-height: 3.4em;
+      gap: 0.45em;
       font-size: 0.62em;
       line-height: 1;
       margin-right: 2px;
@@ -922,6 +941,18 @@
       font-size: calc(15px * var(--lcd-scale, 1));
       text-align: right;
       letter-spacing: 0.5px;
+    }
+    .solve-pick-line {
+      display: flex;
+      gap: calc(6px * var(--lcd-scale, 1));
+      font-size: calc(15px * var(--lcd-scale, 1));
+    }
+    .solve-pick {
+      padding: 0 calc(3px * var(--lcd-scale, 1));
+    }
+    .solve-pick.selected {
+      background: var(--lcd-dark);
+      color: var(--lcd-bg);
     }
     .solve-res-val {
       font-size: calc(14px * var(--lcd-scale, 1));
@@ -1807,6 +1838,7 @@
   </main>
   </div>
 
+    <script src="casio-core.js?v=1"></script>
     <script>
     // --- classwiz_lcd_icons.js ---
     /**
@@ -1975,6 +2007,7 @@ class MathEngine {
       A: 0, B: 0, C: 0, D: 0, E: 0, F: 0,
       x: 0, y: 0, z: 0, M: 0, Ans: 0, PreAns: 0
     };
+    this.exactVars = {};
     this.undoStack = [];
     this.history = [];
     this.matrices = {
@@ -2042,94 +2075,6 @@ class MathEngine {
     return Math.abs(Math.round(a * b)) / this.gcd(a, b);
   }
 
-  toRadicalOrFraction(val) {
-    if (val === undefined || val === null || typeof val !== 'number' || isNaN(val) || !isFinite(val)) {
-      return null;
-    }
-    if (Math.abs(val) >= 1e10) return null; // Exceeds 10-digit display, must use scientific notation
-    if (Math.abs(val) < 1e-12) return '0';
-    const signStr = val < 0 ? '-' : '';
-    const x = Math.abs(val);
-
-    // 1. Integer
-    if (Math.abs(x - Math.round(x)) < 1e-10) {
-      return `${signStr}${Math.round(x)}`;
-    }
-
-    // 2. Simple rational fraction (denominator <= 999)
-    const rat = this.toFraction(x, 1000);
-    if (rat && rat.d <= 999 && Math.abs(rat.n) <= 9999 && Math.abs(rat.n / rat.d - x) < 1e-9) {
-      return rat.d > 1 ? `${signStr}${rat.n}/${rat.d}` : `${signStr}${rat.n}`;
-    }
-
-    // 3. Pure single radical: a*sqrt(b)/c (x^2 is rational)
-    const sq = x * x;
-    const frac = this.toFraction(sq, 2000);
-    if (frac && frac.d > 0 && frac.d <= 500 && frac.n <= 500000) {
-      const P = frac.n;
-      const Q = frac.d;
-      if (Math.abs(Math.sqrt(P / Q) - x) < 1e-7) {
-        const K = P * Q;
-        if (K <= 500000) {
-          const limit = Math.floor(Math.sqrt(K));
-          let a = 1;
-          let b = K;
-          for (let d = limit; d > 1; d--) {
-            if (K % (d * d) === 0) {
-              a = d;
-              b = Math.floor(K / (d * d));
-              break;
-            }
-          }
-          if (b <= 200) {
-            const gcdAq = this.gcd(a, Q);
-            const coeff = Math.floor(a / gcdAq);
-            const den = Math.floor(Q / gcdAq);
-            if (den <= 100 && coeff <= 200) {
-              if (b === 1) {
-                return den > 1 ? `${signStr}${coeff}/${den}` : `${signStr}${coeff}`;
-              }
-              const radStr = coeff === 1 ? `\\sqrt{${b}}` : `${coeff}\\sqrt{${b}}`;
-              return den === 1 ? `${signStr}${radStr}` : `${signStr}\\frac{${radStr}}{${den}}`;
-            }
-          }
-        }
-      }
-    }
-
-    // 4. Compound radical: (u + v*sqrt(b)) / d
-    const smallPrimes = [2, 3, 5, 6, 7, 10, 11, 13, 15, 17];
-    for (let i = 0; i < smallPrimes.length; i++) {
-      const b = smallPrimes[i];
-      const sqrtB = Math.sqrt(b);
-      for (let d = 1; d <= 16; d++) {
-        const valD = val * d;
-        for (let v = -20; v <= 20; v++) {
-          if (v === 0) continue;
-          const u = Math.round(valD - v * sqrtB);
-          if (Math.abs((u + v * sqrtB) / d - val) < 1e-8) {
-            let g = this.gcd(this.gcd(Math.abs(u), Math.abs(v)), d);
-            const simU = Math.floor(u / g);
-            const simV = Math.floor(v / g);
-            const simD = Math.floor(d / g);
-
-            let numStr = '';
-            if (simU === 0) {
-              numStr = simV === 1 ? `\\sqrt{${b}}` : (simV === -1 ? `-\\sqrt{${b}}` : `${simV}\\sqrt{${b}}`);
-            } else {
-              const vPart = simV === 1 ? `+\\sqrt{${b}}` : (simV === -1 ? `-\\sqrt{${b}}` : (simV > 0 ? `+${simV}\\sqrt{${b}}` : `${simV}\\sqrt{${b}}`));
-              numStr = `${simU}${vPart}`;
-            }
-
-            return simD === 1 ? numStr : `\\frac{${numStr}}{${simD}}`;
-          }
-        }
-      }
-    }
-
-    return null;
-  }
-
   toFraction(val, maxDenominator = 10000) {
     if (Number.isInteger(val)) return { n: val, d: 1 };
     if (isNaN(val) || !isFinite(val)) return null;
@@ -2153,553 +2098,24 @@ class MathEngine {
     return { n: sign * h1, d: k1 };
   }
 
-  // Pre-process and evaluate mathematical expressions
-  evaluate(rawExpr) {
-    if (!rawExpr || typeof rawExpr !== 'string') return NaN;
-    let expr = rawExpr.trim();
-    if (!expr) return 0;
-
-    // Check if Complex expression (Mode 2)
-    if (/(?:^|[^a-zA-Z_\\])i(?:$|[^a-zA-Z_])/.test(expr)) {
-      const cmplx = this.evalComplex(expr);
-      if (cmplx) {
-        if (Math.abs(cmplx.imag) < 1e-9) {
-          this.variables.Ans = cmplx.real;
-          return cmplx.real;
-        }
-        const sign = cmplx.imag >= 0 ? '+' : '-';
-        const absImag = Math.abs(cmplx.imag);
-        const imagStr = absImag === 1 ? 'i' : `${absImag}i`;
-        const resStr = Math.abs(cmplx.real) < 1e-9 ? `${cmplx.imag < 0 ? '-' : ''}${imagStr}` : `${cmplx.real} ${sign} ${imagStr}`;
-        return resStr;
-      }
-    }
-
-    // Check Pol(x, y)
-    const polMatch = expr.match(/^Pol\s*\(\s*([^,]+)\s*,\s*([^)]+)\s*\)$/);
-    if (polMatch) {
-      const xVal = this.evaluate(polMatch[1]);
-      const yVal = this.evaluate(polMatch[2]);
-      if (!isNaN(xVal) && !isNaN(yVal)) {
-        return this.evalPol(xVal, yVal);
-      }
-    }
-
-    // Check Rec(r, θ)
-    const recMatch = expr.match(/^Rec\s*\(\s*([^,]+)\s*,\s*([^)]+)\s*\)$/);
-    if (recMatch) {
-      const rVal = this.evaluate(recMatch[1]);
-      const thVal = this.evaluate(recMatch[2]);
-      if (!isNaN(rVal) && !isNaN(thVal)) {
-        return this.evalRec(rVal, thVal);
-      }
-    }
-
-    // Check Remainder division: a ÷R b
-    const remMatch = expr.match(/^(.+?)\s*÷R\s*(.+)$/);
-    if (remMatch) {
-      const aVal = this.evaluate(remMatch[1]);
-      const bVal = this.evaluate(remMatch[2]);
-      if (!isNaN(aVal) && !isNaN(bVal) && bVal !== 0) {
-        const q = Math.trunc(aVal / bVal);
-        const r = aVal % bVal;
-        return `${q}, R=${r}`;
-      }
-    }
-
-    // Check Unit Conversion: expr unit1▶unit2
-    const convMatch = expr.match(/^(.+?)\s*([a-zA-Z°]+)▶([a-zA-Z°²]+)$/);
-    if (convMatch) {
-      const val = this.evaluate(convMatch[1]);
-      const uFrom = convMatch[2];
-      const uTo = convMatch[3];
-      const convKey = `${uFrom}▶${uTo}`;
-      if (!isNaN(val)) {
-        const res = this.convertUnit(val, convKey);
-        if (res !== null) return res;
-      }
-    }
-
-    try {
-      let sanitized = expr;
-      sanitized = sanitized.replace(/\(-\)/g, '-');
-
-      // 0. Recursive innermost-first resolution of calculus and math templates
-      for (let iter = 0; iter < 10; iter++) {
-        let changed = false;
-
-        // Definite integral: \int{lower}{upper}{expr}
-        if (/\\int\{[^{}]*\}\{[^{}]*\}\{[^{}]*\}/.test(sanitized)) {
-          sanitized = sanitized.replace(/\\int\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, (_, lStr, uStr, fStr) => {
-            const a = this.evaluate(lStr || '0');
-            const b = this.evaluate(uStr || '0');
-            if (isNaN(a) || isNaN(b)) return 'NaN';
-            const val = this.numericalIntegral(fStr || '0', a, b);
-            return `(${val})`;
-          });
-          changed = true;
-        }
-
-        // Summation: \sum{lower}{upper}{expr}
-        if (/\\sum\{[^{}]*\}\{[^{}]*\}\{[^{}]*\}/.test(sanitized)) {
-          sanitized = sanitized.replace(/\\sum\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, (_, lStr, uStr, fStr) => {
-            const a = Math.round(this.evaluate(lStr || '0'));
-            const b = Math.round(this.evaluate(uStr || '0'));
-            if (isNaN(a) || isNaN(b)) return 'NaN';
-            const val = this.numericalSum(fStr || '0', a, b);
-            return `(${val})`;
-          });
-          changed = true;
-        }
-
-        // Derivative: \diff{expr}{point}
-        if (/\\diff\{[^{}]*\}\{[^{}]*\}/.test(sanitized)) {
-          sanitized = sanitized.replace(/\\diff\{([^{}]*)\}\{([^{}]*)\}/g, (_, fStr, pStr) => {
-            const x0 = this.evaluate(pStr || '0');
-            if (isNaN(x0)) return 'NaN';
-            const val = this.numericalDerivative(fStr || '0', x0);
-            return `(${val})`;
-          });
-          changed = true;
-        }
-
-        // Log base: \logbase{base}{expr}
-        if (/\\logbase\{[^{}]*\}\{[^{}]*\}/.test(sanitized)) {
-          sanitized = sanitized.replace(/\\logbase\{([^{}]*)\}\{([^{}]*)\}/g, (_, bStr, eStr) => {
-            const bVal = this.evaluate(bStr || '10');
-            const eVal = this.evaluate(eStr || '1');
-            if (isNaN(bVal) || isNaN(eVal) || bVal <= 0 || bVal === 1 || eVal <= 0) return 'NaN';
-            const val = Math.log(eVal) / Math.log(bVal);
-            return `(${val})`;
-          });
-          changed = true;
-        }
-
-        // Mixed fraction: \mixedfrac{whole}{num}{den}
-        if (/\\mixedfrac\{[^{}]*\}\{[^{}]*\}\{[^{}]*\}/.test(sanitized)) {
-          sanitized = sanitized.replace(/\\mixedfrac\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, (_, w, n, d) => {
-            return `(((${w || 0}) >= 0 ? 1 : -1) * (Math.abs(${w || 0}) + ((${n || 0})/(${d || 1}))))`;
-          });
-          changed = true;
-        }
-
-        // Simple fraction: \frac{num}{den}
-        if (/\\frac\{[^{}]*\}\{[^{}]*\}/.test(sanitized)) {
-          sanitized = sanitized.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, (_, n, d) => {
-            return `(((${n || 0})) / ((${d || 1})))`;
-          });
-          changed = true;
-        }
-
-        // N-th root: \nthroot{root}{rad}
-        if (/\\nthroot\{[^{}]*\}\{[^{}]*\}/.test(sanitized)) {
-          sanitized = sanitized.replace(/\\nthroot\{([^{}]*)\}\{([^{}]*)\}/g, (_, rStr, dStr) => {
-            const r = this.evaluate(rStr || '2');
-            const d = this.evaluate(dStr || '0');
-            if (isNaN(r) || isNaN(d)) return 'NaN';
-            if (d < 0 && Math.abs(r % 2) === 1) {
-              return `(-Math.pow(${Math.abs(d)}, 1/(${r})))`;
-            }
-            return `(Math.pow((${d}), 1/(${r})))`;
-          });
-          changed = true;
-        }
-
-        // Cubic root: \cbrt{rad}
-        if (/\\cbrt\{[^{}]*\}/.test(sanitized)) {
-          sanitized = sanitized.replace(/\\cbrt\{([^{}]*)\}/g, (_, dStr) => `(Math.cbrt(${dStr || '0'}))`);
-          changed = true;
-        }
-
-        // Absolute value: \abs{expr}
-        if (/\\abs\{[^{}]*\}/.test(sanitized)) {
-          sanitized = sanitized.replace(/\\abs\{([^{}]*)\}/g, (_, eStr) => `(Math.abs(${eStr || '0'}))`);
-          changed = true;
-        }
-
-        // Square root: \sqrt{rad}
-        if (/\\sqrt\{[^{}]*\}/.test(sanitized)) {
-          sanitized = sanitized.replace(/\\sqrt\{([^{}]*)\}/g, (_, dStr) => `(Math.sqrt(${dStr || '0'}))`);
-          changed = true;
-        }
-
-        // Exponent: ^{exp}
-        if (/\^\{[^{}]*\}/.test(sanitized)) {
-          sanitized = sanitized.replace(/\^\{([^{}]*)\}/g, (_, p) => `**(${p || 0})`);
-          changed = true;
-        }
-
-        if (!changed) break;
-      }
-
-      // Linear comma-separated fallbacks anywhere in expression:
-      sanitized = sanitized.replace(/∫\s*\(\s*(.+?)\s*,\s*([^,]+?)\s*,\s*([^)]+?)\s*\)/g, (m, f, a, b) => {
-        const aVal = this.evaluate(a);
-        const bVal = this.evaluate(b);
-        return `(${this.numericalIntegral(f, aVal, bVal)})`;
-      });
-      sanitized = sanitized.replace(/d\/dx\s*\(\s*(.+?)\s*,\s*([^)]+?)\s*\)/g, (m, f, x0) => {
-        const pVal = this.evaluate(x0);
-        return `(${this.numericalDerivative(f, pVal)})`;
-      });
-      sanitized = sanitized.replace(/∑\s*\(\s*(.+?)\s*,\s*([^,]+?)\s*,\s*([^)]+?)\s*\)/g, (m, f, a, b) => {
-        const aVal = Math.round(this.evaluate(a));
-        const bVal = Math.round(this.evaluate(b));
-        return `(${this.numericalSum(f, aVal, bVal)})`;
-      });
-
-      sanitized = sanitized.replace(/×/g, '*');
-      sanitized = sanitized.replace(/÷/g, '/');
-      sanitized = sanitized.replace(/[−–—]/g, '-');
-      sanitized = sanitized.replace(/π/g, 'Math.PI');
-      sanitized = sanitized.replace(/e(?![a-zA-Z0-9_])/g, 'Math.E');
-
-      // Random generator functions
-      sanitized = sanitized.replace(/Ran#/g, 'Ran()');
-      sanitized = sanitized.replace(/RanInt#?\s*\(\s*([^,]+)\s*,\s*([^)]+)\s*\)/g, 'RanInt($1, $2)');
-
-    // Recurring decimals: 0.\recurring{3} -> 1/3, 1.2\recurring{3} -> 37/30
-    sanitized = sanitized.replace(/(\d+)?(?:\.(\d*))?\\recurring\{(\d+)\}/g, (_, intPart, nonRep, rep) => {
-      const I = intPart ? parseInt(intPart, 10) : 0;
-      const N = nonRep || '';
-      const R = rep || '';
-      const m = N.length;
-      const n = R.length;
-      if (n === 0) return (I + (m > 0 ? parseInt(N, 10) / Math.pow(10, m) : 0)).toString();
-      const num = (N ? parseInt(N + R, 10) - parseInt(N, 10) : parseInt(R, 10));
-      const den = Math.pow(10, m) * (Math.pow(10, n) - 1);
-      return `(${I} + (${num}/${den}))`;
-    });
-
-      // Scientific constants (Official Casio fx-580VN X CODATA values)
-      // 1. Universal (Đại lượng chung)
-      sanitized = sanitized.replace(/(c₀|c_0)/g, '(299792458)');
-      sanitized = sanitized.replace(/(ε₀|ε_0)/g, '(8.8541878128e-12)');
-      sanitized = sanitized.replace(/(μ₀|μ_0)/g, '(1.25663706212e-6)');
-      sanitized = sanitized.replace(/(Z₀|Z_0)/g, '(376.730313668)');
-      sanitized = sanitized.replace(/\bG\b/g, '(6.67408e-11)');
-      sanitized = sanitized.replace(/l_P/g, '(1.616229e-35)');
-      sanitized = sanitized.replace(/m_P/g, '(2.176470e-8)');
-      sanitized = sanitized.replace(/t_P/g, '(5.39116e-44)');
-      sanitized = sanitized.replace(/\bh\b/g, '(6.62607004e-34)');
-      sanitized = sanitized.replace(/ℏ/g, '(1.054571800e-34)');
-
-      // 2. Electromagnetic (Điện từ)
-      sanitized = sanitized.replace(/μ_B/g, '(9.274009994e-24)');
-      sanitized = sanitized.replace(/e_const/g, '(1.6021766208e-19)');
-      sanitized = sanitized.replace(/(Φ₀|Φ_0)/g, '(2.067833831e-15)');
-      sanitized = sanitized.replace(/(G₀|G_0)/g, '(7.7480917310e-5)');
-      sanitized = sanitized.replace(/K_J-90/g, '(483597.9e9)');
-      sanitized = sanitized.replace(/K_J/g, '(483597.8525e9)');
-      sanitized = sanitized.replace(/R_K-90/g, '(25812.807)');
-      sanitized = sanitized.replace(/R_K/g, '(25812.8074555)');
-
-      // 3. Atomic & Nuclear (Nguyên tử & Hạt nhân)
-      sanitized = sanitized.replace(/m_p/g, '(1.672621898e-27)');
-      sanitized = sanitized.replace(/m_n/g, '(1.674927471e-27)');
-      sanitized = sanitized.replace(/m_e/g, '(9.10938356e-31)');
-      sanitized = sanitized.replace(/m_μ/g, '(1.883531594e-28)');
-      sanitized = sanitized.replace(/(a₀|a_0)/g, '(5.2917721067e-11)');
-      sanitized = sanitized.replace(/R_∞/g, '(10973731.568508)');
-      sanitized = sanitized.replace(/α/g, '(7.2973525664e-3)');
-      sanitized = sanitized.replace(/r_e/g, '(2.8179403227e-15)');
-      sanitized = sanitized.replace(/λ_Cp/g, '(1.32140985396e-15)');
-      sanitized = sanitized.replace(/λ_Cn/g, '(1.31959090481e-15)');
-      sanitized = sanitized.replace(/λ_C/g, '(2.4263102367e-12)');
-      sanitized = sanitized.replace(/γ_p/g, '(2.675222005e8)');
-      sanitized = sanitized.replace(/μ_N/g, '(5.050783699e-27)');
-      sanitized = sanitized.replace(/μ_p/g, '(1.4106067873e-26)');
-      sanitized = sanitized.replace(/μ_n/g, '(-9.6623650e-27)');
-      sanitized = sanitized.replace(/μ_μ/g, '(-4.49044826e-26)');
-
-      // 4. Physico-Chemical (Hóa lý)
-      sanitized = sanitized.replace(/\bu\b/g, '(1.660539040e-27)');
-      sanitized = sanitized.replace(/F_const/g, '(96485.33289)');
-      sanitized = sanitized.replace(/N_A/g, '(6.022140857e23)');
-      sanitized = sanitized.replace(/\bk\b/g, '(1.38064852e-23)');
-      sanitized = sanitized.replace(/V_m/g, '(0.022710947)');
-      sanitized = sanitized.replace(/\bR\b/g, '(8.3144598)');
-      sanitized = sanitized.replace(/(c₁|c_1)/g, '(3.741771790e-16)');
-      sanitized = sanitized.replace(/(c₂|c_2)/g, '(0.0143877736)');
-      sanitized = sanitized.replace(/σ/g, '(5.670367e-8)');
-
-      // 5. Adopted Values (Giá trị quy ước)
-      sanitized = sanitized.replace(/\bg\b/g, '(9.80665)');
-      sanitized = sanitized.replace(/\batm\b/g, '(101325)');
-
-      // 6. Other (Khác)
-      sanitized = sanitized.replace(/\bt\b/g, '(273.15)');
-
-      // PreAns replacement
-      sanitized = sanitized.replace(/\bPreAns\b/g, `(${this.variables.PreAns || 0})`);
-
-      // Variable replacement
-      for (const [v, val] of Object.entries(this.variables)) {
-        if (v === 'PreAns') continue;
-        const regex = new RegExp(`\\b${v}\\b`, 'g');
-        sanitized = sanitized.replace(regex, `(${val})`);
-      }
-
-      // nPr and nCr combinations
-      sanitized = sanitized.replace(/([0-9.]+|\w+|\([^)]+\))\s*nPr\s*([0-9.]+|\w+|\([^)]+\))/g, 'nPr($1, $2)');
-      sanitized = sanitized.replace(/([0-9.]+|\w+|\([^)]+\))\s*nCr\s*([0-9.]+|\w+|\([^)]+\))/g, 'nCr($1, $2)');
-
-      // Implicit multiplication
-      sanitized = sanitized.replace(/(\d)\s*\(/g, '$1*(');
-      sanitized = sanitized.replace(/\)\s*\(/g, ')*(');
-      sanitized = sanitized.replace(/\)\s*(\d)/g, ')*$1');
-
-      // Mixed fractions: \mixedfrac{w}{n}{d} -> (((w)>=0?1:-1)*(Math.abs(w) + ((n)/(d))))
-      for (let i = 0; i < 3; i++) {
-        sanitized = sanitized.replace(/\\mixedfrac\{([^}]*)\}\{([^}]*)\}\{([^}]*)\}/g, '((($1)>=0?1:-1)*(Math.abs(($1)||0)+((($2)||0)/((($3)||1)))))');
-      }
-
-      // Fractions: \frac{a}{b} -> ((a)/(b))
-      for (let i = 0; i < 4; i++) {
-        sanitized = sanitized.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '((($1) || 0)/((($2) || 1)))');
-      }
-
-      // N-th root: \nthroot{n}{r} -> Math.pow(r, 1/n)
-      for (let i = 0; i < 3; i++) {
-        sanitized = sanitized.replace(/\\nthroot\{([^}]*)\}\{([^}]*)\}/g, 'Math.pow((($2)||0), 1/((($1)||1)))');
-      }
-
-      // Radicals \sqrt{inner}
-      sanitized = sanitized.replace(/\\sqrt\{([^}]*)\}/g, 'Math.sqrt($1)');
-
-      // Functions mapping
-      sanitized = sanitized.replace(/sin⁻¹\(/g, 'MATH_ASIN(');
-      sanitized = sanitized.replace(/cos⁻¹\(/g, 'MATH_ACOS(');
-      sanitized = sanitized.replace(/tan⁻¹\(/g, 'MATH_ATAN(');
-      sanitized = sanitized.replace(/sinh⁻¹\(/g, 'Math.asinh(');
-      sanitized = sanitized.replace(/sinh\(/g, 'Math.sinh(');
-      sanitized = sanitized.replace(/cosh\(/g, 'Math.cosh(');
-      sanitized = sanitized.replace(/tanh\(/g, 'Math.tanh(');
-      sanitized = sanitized.replace(/sin\(/g, 'MATH_SIN(');
-      sanitized = sanitized.replace(/cos\(/g, 'MATH_COS(');
-      sanitized = sanitized.replace(/tan\(/g, 'MATH_TAN(');
-      sanitized = sanitized.replace(/ln\(/g, 'Math.log(');
-      sanitized = sanitized.replace(/log\(/g, 'Math.log10(');
-      sanitized = sanitized.replace(/√\(/g, 'Math.sqrt(');
-      sanitized = sanitized.replace(/√([0-9.]+)/g, 'Math.sqrt($1)');
-      sanitized = sanitized.replace(/∛\(/g, 'Math.cbrt(');
-      sanitized = sanitized.replace(/Abs\(/g, 'Math.abs(');
-      sanitized = sanitized.replace(/Rnd\(/g, 'Math.round(');
-
-      // Powers: a^b, a^(b), a^{b} -> **
-      sanitized = sanitized.replace(/\^\{([^}]+)\}/g, '**($1)');
-      sanitized = sanitized.replace(/\^\(([^)]+)\)/g, '**($1)');
-      sanitized = sanitized.replace(/\^/g, '**');
-
-      // Percent
-      sanitized = sanitized.replace(/([0-9.]+|\)|Ans)%/g, '($1/100)');
-      sanitized = sanitized.replace(/%/g, '*(1/100)');
-
-      // Factorial: n!
-      sanitized = sanitized.replace(/([0-9]+)!/g, 'fact($1)');
-
-      const context = {
-        MATH_SIN: (x) => Math.sin(this.toRadians(x)),
-        MATH_COS: (x) => Math.cos(this.toRadians(x)),
-        MATH_TAN: (x) => Math.tan(this.toRadians(x)),
-        MATH_ASIN: (x) => this.fromRadians(Math.asin(x)),
-        MATH_ACOS: (x) => this.fromRadians(Math.acos(x)),
-        MATH_ATAN: (x) => this.fromRadians(Math.atan(x)),
-        nPr: (n, r) => this.nPr(n, r),
-        nCr: (n, r) => this.nCr(n, r),
-        fact: (n) => this.factorial(n),
-        gcd: (a, b) => this.gcd(a, b),
-        GCD: (a, b) => this.gcd(a, b),
-        lcm: (a, b) => this.lcm(a, b),
-        LCM: (a, b) => this.lcm(a, b),
-        Int: (x) => Math.trunc(x),
-        Intg: (x) => Math.floor(x),
-        Ran: () => Math.floor(Math.random() * 1000) / 1000,
-        RanInt: (a, b) => Math.floor(Math.random() * (b - a + 1)) + a,
-        Math: Math
-      };
-
-      const keys = Object.keys(context);
-      const values = Object.values(context);
-      const func = new Function(...keys, `"use strict"; return (${sanitized});`);
-      const result = func(...values);
-
-      if (typeof result === 'number' && !isNaN(result) && isFinite(result)) {
-        this.variables.PreAns = this.variables.Ans;
-        this.variables.Ans = result;
-      }
-      return result;
-    } catch (err) {
-      return NaN;
-    }
+  // Mọi biểu thức đều đi qua casio-core.js (bộ phân tích cú pháp riêng, không dùng eval).
+  coreOptions(extra = {}) {
+    return { angle: this.angleMode, vars: this.variables, exactVars: this.exactVars, ...extra };
   }
 
-  evalPol(x, y) {
-    const r = Number(Math.hypot(x, y).toFixed(10));
-    let theta = Math.atan2(y, x);
-    theta = Number(this.fromRadians(theta).toFixed(10));
-    this.variables.x = r;
-    this.variables.y = theta;
-    return `r=${r}, θ=${theta}`;
+  // Lưu biến kèm dạng chính xác (√2, 1/3...) để lần dùng sau không mất độ chính xác.
+  setVariable(name, value) {
+    this.variables[name] = value.re;
+    this.exactVars[name] = value;
   }
 
-  evalRec(r, theta) {
-    const rad = this.toRadians(theta);
-    const x = Number((r * Math.cos(rad)).toFixed(10));
-    const y = Number((r * Math.sin(rad)).toFixed(10));
-    this.variables.x = x;
-    this.variables.y = y;
-    return `x=${x}, y=${y}`;
-  }
-
-  convertUnit(val, convKey) {
-    const table = {
-      'in▶cm': val * 2.54,
-      'cm▶in': val / 2.54,
-      'ft▶m': val * 0.3048,
-      'm▶ft': val / 0.3048,
-      'yd▶m': val * 0.9144,
-      'm▶yd': val / 0.9144,
-      'mile▶km': val * 1.609344,
-      'km▶mile': val / 1.609344,
-      'acre▶m²': val * 4046.8564224,
-      'm²▶acre': val / 4046.8564224,
-      'ha▶m²': val * 10000,
-      'm²▶ha': val * 0.0001,
-      'gal▶L': val * 3.785411784,
-      'L▶gal': val / 3.785411784,
-      'oz▶g': val * 28.349523125,
-      'g▶oz': val / 28.349523125,
-      'lb▶kg': val * 0.45359237,
-      'kg▶lb': val / 0.45359237,
-      'km/h▶m/s': val / 3.6,
-      'm/s▶km/h': val * 3.6,
-      'atm▶Pa': val * 101325,
-      'Pa▶atm': val / 101325,
-      'mmHg▶Pa': val * 133.322387415,
-      'Pa▶mmHg': val / 133.322387415,
-      'bar▶Pa': val * 100000,
-      'Pa▶bar': val / 100000,
-      'J▶cal': val / 4.184,
-      'cal▶J': val * 4.184,
-      'hp▶kW': val * 0.74569987158227022,
-      'kW▶hp': val / 0.74569987158227022,
-      '°F▶°C': (val - 32) * 5 / 9,
-      '°C▶°F': val * 9 / 5 + 32,
-      '°C▶K': val + 273.15,
-      'K▶°C': val - 273.15
-    };
-    if (table[convKey] !== undefined) {
-      return Number(table[convKey].toFixed(9));
-    }
-    return null;
-  }
-
-  numericalIntegral(fExpr, a, b) {
-    if (isNaN(a) || isNaN(b)) return NaN;
-    if (a === b) return 0;
-    const n = 200; // Simpson's 1/3 rule (even interval count)
-    const h = (b - a) / n;
-    let s = this.evaluateWithX(fExpr, a) + this.evaluateWithX(fExpr, b);
-    for (let i = 1; i < n; i++) {
-      const xi = a + i * h;
-      s += (i % 2 === 0 ? 2 : 4) * this.evaluateWithX(fExpr, xi);
-    }
-    const res = (h / 3) * s;
-    return Number(res.toFixed(9));
-  }
-
-  numericalDerivative(fExpr, x0) {
-    if (isNaN(x0)) return NaN;
-    const h = 1e-5;
-    // Central difference with Richardson extrapolation (4th-order accurate)
-    const d1 = (this.evaluateWithX(fExpr, x0 + h) - this.evaluateWithX(fExpr, x0 - h)) / (2 * h);
-    const d2 = (this.evaluateWithX(fExpr, x0 + h / 2) - this.evaluateWithX(fExpr, x0 - h / 2)) / h;
-    const deriv = (4 * d2 - d1) / 3;
-    return Number(deriv.toFixed(9));
-  }
-
-  numericalSum(fExpr, a, b) {
-    if (isNaN(a) || isNaN(b) || b < a || (b - a) > 10000) return NaN;
-    let total = 0;
-    for (let k = a; k <= b; k++) {
-      total += this.evaluateWithX(fExpr, k);
-    }
-    return Number(total.toFixed(9));
-  }
-
+  // Giá trị của biểu thức có biến x tại xVal; NaN nếu ngoài miền hoặc sai cú pháp.
   evaluateWithX(exprStr, xVal) {
-    const origX = this.variables.x;
-    this.variables.x = xVal;
-    let sub = exprStr;
-    // Handle coefficient before x: e.g. 2x, 3.5x, )x
-    sub = sub.replace(/([0-9.]+|\))\s*(?<![a-zA-Z\\])x(?![a-zA-Z0-9])/gi, '$1*(x)');
-    // Handle x before number or paren: e.g. x(2), x2
-    sub = sub.replace(/(?<![a-zA-Z\\])x(?![a-zA-Z0-9])\s*([0-9.]+|\()/gi, '(x)*$1');
-    // Replace standalone x with (xVal)
-    sub = sub.replace(/(?<![a-zA-Z\\])x(?![a-zA-Z0-9])/gi, `(${xVal})`);
-    const res = this.evaluate(sub);
-    this.variables.x = origX;
-    return Number(res) || 0;
-  }
-
-  solveEquation(rawEqn, guess = 0) {
     try {
-      let fStr = rawEqn.trim();
-      if (fStr.includes('=')) {
-        const parts = fStr.split('=');
-        fStr = `(${parts[0]}) - (${parts[1]})`;
-      }
-      let x = Number(guess) || 0;
-      if (isNaN(x)) x = 0;
-
-      for (let i = 0; i < 60; i++) {
-        const fx = this.evaluateWithX(fStr, x);
-        if (Math.abs(fx) < 1e-10) break;
-        const h = 1e-6;
-        const dfx = (this.evaluateWithX(fStr, x + h) - this.evaluateWithX(fStr, x - h)) / (2 * h);
-        if (Math.abs(dfx) < 1e-14) {
-          x += 0.1;
-          continue;
-        }
-        const xNext = x - fx / dfx;
-        if (Math.abs(xNext - x) < 1e-11) {
-          x = xNext;
-          break;
-        }
-        x = xNext;
-      }
-      const lMinusR = this.evaluateWithX(fStr, x);
-      if (Math.abs(lMinusR) > 1e-3) {
-        return null; // Could not converge to a root -> Can't Solve!
-      }
-      return {
-        x: Number(x.toFixed(9)),
-        lMinusR: Math.abs(lMinusR) < 1e-9 ? 0 : Number(lMinusR.toFixed(9))
-      };
+      return CasioCore.compileX(exprStr, this.coreOptions())(xVal);
     } catch (e) {
-      return null;
-    }
-  }
-
-  evalComplex(expr) {
-    try {
-      const realPartExpr = expr.replace(/i/g, '0');
-      const realVal = this.evaluate(realPartExpr);
-
-      let imagVal = 0;
-      const match = expr.match(/([+-]?\\s*\\d*(?:\\.\\d+)?)i/);
-      if (match) {
-        const raw = match[1].replace(/\\s+/g, '');
-        if (raw === '' || raw === '+') imagVal = 1;
-        else if (raw === '-') imagVal = -1;
-        else imagVal = parseFloat(raw) || 1;
-      } else {
-        imagVal = 1;
-      }
-      return { real: Number(realVal) || 0, imag: Number(imagVal) || 0 };
-    } catch (e) {
-      return null;
+      if (e instanceof CasioCore.CasioError) return NaN;
+      throw e;
     }
   }
 
@@ -3496,6 +2912,13 @@ class CasioDisplay {
     if (el) el.classList.toggle('active', !!active);
   }
 
+  // Chỉ báo "Disp": còn câu lệnh phía sau, bấm = để tính tiếp.
+  showStepIndicator() {
+    if (!this.indModeBadge) return;
+    this.indModeBadge.textContent = 'Disp';
+    this.indModeBadge.style.display = 'inline-block';
+  }
+
   // Switch between LCD views
   showView(viewName) {
     this.currentView = viewName;
@@ -3539,7 +2962,7 @@ class CasioDisplay {
 
     if (!showCursor) {
       let html = this.formatToNaturalHtml(expr);
-      this.exprContainer.innerHTML = html;
+      this.exprContainer.innerHTML = `<span class="expr-line">${html}</span>`;
       this.updateScrollArrows();
       return;
     }
@@ -3551,7 +2974,7 @@ class CasioDisplay {
 
     let html = this.formatToNaturalHtml(fullWithCursor);
     html = html.replace('___CURSOR___', '<span class="cursor"></span>');
-    this.exprContainer.innerHTML = html;
+    this.exprContainer.innerHTML = `<span class="expr-line">${html}</span>`;
     this.scrollToCursor();
   }
 
@@ -3646,6 +3069,12 @@ class CasioDisplay {
     s = s.replace(/\*/g, '×');
     s = s.replace(/\//g, '÷');
     s = s.replace(/\(-\)/g, '−');
+    s = s.replace(/⏨/g, '×10');
+    s = s.replace(/‹(.)›/g, '$1');
+    s = s.replace(/ᵒ/g, '°').replace(/([ʳᵍ])/g, (c) => `<span class="casio-sup">${c === 'ʳ' ? 'r' : 'g'}</span>`);
+    s = s.replace(/\^\(-1\)/g, '<span class="casio-sup">−1</span>');
+    s = s.replace(/⁻¹/g, '<span class="casio-sup">−1</span>');
+    if (this.decimalMark === ',') s = s.replace(/,/g, ';').replace(/\./g, ',');
 
     // 0.5 Scientific constants formatting
     s = s.replace(/e_const/g, '<i>e</i>');
@@ -3701,6 +3130,8 @@ class CasioDisplay {
       return `<span class="casio-sum"><span class="sum-symbol-wrap"><span class="sum-upper">${dUpper}</span><span class="sum-sym">∑</span><span class="sum-lower"><i>x</i>=${dLower}</span></span><span class="sum-body">(${dExpr})</span></span>`;
     };
 
+    const makeProdHtml = (lower, upper, expr) => makeSumHtml(lower, upper, expr).replace('∑', '∏');
+
     const makeLogBaseHtml = (base, expr) => {
       const dBase = formatSlot(base);
       const dExpr = formatSlot(expr);
@@ -3750,6 +3181,12 @@ class CasioDisplay {
       // Summation: \sum{lower}{upper}{expr}
       if (/\\sum\{[^{}]*\}\{[^{}]*\}\{[^{}]*\}/.test(s)) {
         s = s.replace(/\\sum\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, (_, lower, upper, expr) => makeSumHtml(lower, upper, expr));
+        changed = true;
+      }
+
+      // Product: \prod{lower}{upper}{expr}
+      if (/\\prod\{[^{}]*\}\{[^{}]*\}\{[^{}]*\}/.test(s)) {
+        s = s.replace(/\\prod\{([^{}]*)\}\{([^{}]*)\}\{([^{}]*)\}/g, (_, lower, upper, expr) => makeProdHtml(lower, upper, expr));
         changed = true;
       }
 
@@ -3819,6 +3256,12 @@ class CasioDisplay {
     if (val === undefined || val === null || val === '') return '';
     const str = String(val).trim();
 
+    // 0. Hai kết quả: "r=…, θ=…", "x=…, y=…", "3, R=2"
+    const pair = str.match(/^((?:[rx]=)?)([^,]+), ([θyR]=)(.+)$/);
+    if (pair) {
+      return `<span class="result-pair"><span>${pair[1]}${this.formatResultHtml(pair[2])}</span><span>${pair[3]}${this.formatResultHtml(pair[4])}</span></span>`;
+    }
+
     // 1. Mixed fraction: "1 2/3" or "-1 2/3"
     const mixedMatch = str.match(/^(-?)(\d+)\s+(\d+)\/(\d+)$/);
     if (mixedMatch) {
@@ -3838,7 +3281,7 @@ class CasioDisplay {
     // 2.5 Scientific notation: 6.62607004e-34 or 6.022140857e+23
     const sciMatch = str.match(/^([+-]?\d*(?:\.\d+)?)[eE]([+-]?\d+)$/);
     if (sciMatch) {
-      const mantissa = sciMatch[1].replace(/-/g, '−');
+      const mantissa = sciMatch[1].replace(/-/g, '−').replace('.', this.decimalMark === ',' ? ',' : '.');
       const exp = parseInt(sciMatch[2], 10);
       const expSign = exp < 0 ? '−' : '';
       const absExp = Math.abs(exp);
@@ -3846,12 +3289,13 @@ class CasioDisplay {
     }
 
     // 3. LaTeX / Math formatted expressions
-    if (str.includes('\\frac') || str.includes('^') || str.includes('√') || str.includes('\\sqrt')) {
-      return this.formatToNaturalHtml(str);
+    if (str.includes('\\frac') || str.includes('^') || str.includes('√') || str.includes('\\sqrt') || /\de[+-]?\d/.test(str)) {
+      return this.formatToNaturalHtml(str.replace(/(\d)e\+?(-?\d+)/g, '$1×10^{$2}').replace(/(\d+)\/(\d+)/g, '\\frac{$1}{$2}').replace(/-/g, '−'));
     }
 
     // 4. Standard arithmetic operators and numbers
-    return str.replace(/-/g, '−').replace(/\*/g, '×').replace(/\//g, '÷');
+    const plain = str.replace(/-/g, '−').replace(/\*/g, '×').replace(/\//g, '÷');
+    return this.decimalMark === ',' ? plain.replace(/, /g, '; ').replace(/\./g, ',') : plain;
   }
 
   setResult(val) {
@@ -3984,6 +3428,9 @@ class CasioApp {
     this.history = [];
     this.historyIndex = -1;
     this.justCalculated = false;
+    this.lastOut = null; // kết quả gần nhất từ CasioCore
+    this.errorPos = null; // vị trí lỗi trong biểu thức
+    this.calcState = null; // phiên CALC hoặc đa câu lệnh
 
     // Fast Key Repeat (Hold-to-Repeat) for Arrow Keys and DEL
     this.keyRepeatTimer = null;
@@ -4446,16 +3893,13 @@ class CasioApp {
     if (this.state.sto) {
       const varMap = {
         'neg': 'A', 'deg': 'B', 'recip': 'C', 'sin': 'D',
-        'cos': 'E', 'tan': 'F', 'close_paren': 'x', 'SD': 'y', 'M_plus': 'M'
+        'cos': 'E', 'tan': 'F', 'open_paren': 'x', 'close_paren': 'y', 'SD': 'z', 'M_plus': 'M', 'x_var': 'x'
       };
       if (varMap[key]) {
         const v = varMap[key];
-        const valToStore = !isNaN(this.rawResult) ? this.rawResult : 0;
-        this.engine.variables[v] = valToStore;
         this.state.sto = false;
-        if (v === 'M') this.state.hasMemory = true;
         this.display.updateIndicators(this.state);
-        this.display.setResult(`${valToStore} → ${v}`);
+        this.storeVariable(v);
         return;
       }
       this.state.sto = false;
@@ -4549,6 +3993,22 @@ class CasioApp {
       return;
     }
 
+    if (this.osState === 'RECALL') {
+      this.handleRecallKey(key);
+      return;
+    }
+    if (this.osState.startsWith('CALC_')) {
+      this.handleCalcKey(key);
+      return;
+    }
+
+    // Đang xem kết quả CALC / đa câu lệnh: chỉ các phím xem kết quả mới giữ lại phiên đó.
+    if (this.calcState && !this.state.shift && !this.state.alpha &&
+        !['EQUALS', 'SD', 'ENG', 'deg', 'SHIFT', 'ALPHA', 'STO', 'M_plus'].includes(key)) {
+      this.calcState = null;
+      this.display.updateIndicators(this.state);
+    }
+
     // 3. SHIFT / ALPHA in Normal Mode
     if (this.state.shift) {
       this.state.shift = false;
@@ -4565,8 +4025,8 @@ class CasioApp {
         case 'sin': this.insert('sin⁻¹('); return;
         case 'cos': this.insert('cos⁻¹('); return;
         case 'tan': this.insert('tan⁻¹('); return;
-        case 'ln': this.insert('e^('); return;
-        case 'log': this.insert('10^('); return;
+        case 'ln': this.insertPowerOf('e'); return;
+        case 'log': this.insertPowerOf('10'); return;
         case 'sqrt': this.insertCbrt(); return;
         case 'sqr': this.insert('^3'); return;
         case 'pow': this.insertNthRoot(); return;
@@ -4594,7 +4054,7 @@ class CasioApp {
         case 'div': this.insert(' nCr '); return;
         case 'add': this.insert('Pol('); return;
         case 'sub': this.insert('Rec('); return;
-        case 'EQUALS': this.toggleDecimalApprox(); return;
+        case 'EQUALS': this.calculate(true); return;
       }
     }
 
@@ -4608,7 +4068,7 @@ class CasioApp {
       switch (key) {
         case 'CALC': this.insert('='); return;
         case 'int_diff': this.insert(':'); return;
-        case 'x_var': this.insert('x'); return;
+        case 'x_var': this.insertProd(); return;
         case 'frac': this.insert('÷R'); return;
         case 'sqrt': this.insertRecurring(); return;
         case 'DEL': this.undo(); return;
@@ -4653,7 +4113,8 @@ class CasioApp {
         this.deleteChar();
         break;
       case 'EQUALS':
-        this.calculate();
+        if (this.calcState && this.justCalculated) this.nextCalcStep();
+        else this.calculate();
         break;
       case 'SD':
         this.handleSD();
@@ -4664,7 +4125,7 @@ class CasioApp {
           this.displayResult = '';
           this.display.setResult('');
           this.display.setMode('input');
-          this.cursorPos = this.expression.length;
+          this.cursorPos = this.errorPos !== null ? this.errorPos : this.expression.length;
           this.display.renderExpression(this.expression, this.cursorPos);
           return;
         }
@@ -4676,17 +4137,19 @@ class CasioApp {
           this.displayResult = '';
           this.display.setResult('');
           this.display.setMode('input');
-          this.cursorPos = 0;
+          this.cursorPos = this.errorPos !== null ? this.errorPos : 0;
           this.display.renderExpression(this.expression, this.cursorPos);
           return;
         }
         this.moveCursor(1);
         break;
       case 'UP':
-        this.navigateVertical(-1);
+        if (this.justCalculated) this.navigateHistory(-1);
+        else this.navigateVertical(-1);
         break;
       case 'DOWN':
-        this.navigateVertical(1);
+        if (this.justCalculated) this.navigateHistory(1);
+        else this.navigateVertical(1);
         break;
       case 'STO':
         this.state.sto = true;
@@ -4714,14 +4177,17 @@ class CasioApp {
       case 'recip': this.insert('^(-1)'); break;
       case 'frac': this.insertFrac(); break;
       case 'neg': this.insert('(-)'); break;
-      case 'deg': this.insert('°'); break;
+      case 'deg':
+        if (this.justCalculated && this.errorPos === null) this.toggleDMS();
+        else this.insert('°');
+        break;
       case 'int_diff': this.insertIntegral(); break;
       case 'x_var': this.insert('x'); break;
       case 'open_paren': this.insert('('); break;
       case 'close_paren': this.insert(')'); break;
       case 'MENU': this.openMenu(); break;
       case 'optn': this.openOptionMenu(); break;
-      case 'CALC': this.calculate(); break;
+      case 'CALC': this.startCalc(); break;
 
       case 'add': this.insert('+'); break;
       case 'sub': this.insert('−'); break;
@@ -4733,7 +4199,7 @@ class CasioApp {
         this.insert(key);
         break;
       case 'x10x':
-        this.insert('×10^(');
+        this.insertPowerOf('⏨');
         break;
     }
   }
@@ -4868,6 +4334,12 @@ class CasioApp {
         '3:Norm'
       ];
       this.display.renderList(isVi ? 'Định dạng số' : 'Number Format', items, false, false);
+      return;
+    }
+
+    if (this.setupSubmenu && this.setupSubmenu.startsWith('FORMAT_')) {
+      const type = this.setupSubmenu.slice(7);
+      this.display.renderList(type, [`${isVi ? 'Chọn' : 'Select'} ${type === 'Norm' ? '1~2' : '0~9'}`], false, false);
       return;
     }
 
@@ -5028,6 +4500,7 @@ class CasioApp {
       else if (key === '2') this.inOutFormat = 'MathI/DecimalO';
       else if (key === '3') this.inOutFormat = 'LineI/LineO';
       else if (key === '4') this.inOutFormat = 'LineI/DecimalO';
+      this.refreshResult();
       this.exitSetup();
       return;
     }
@@ -5036,15 +4509,28 @@ class CasioApp {
       if (key === '1') { this.state.angleMode = 'DEG'; this.engine.setAngleMode('DEG'); }
       else if (key === '2') { this.state.angleMode = 'RAD'; this.engine.setAngleMode('RAD'); }
       else if (key === '3') { this.state.angleMode = 'GRA'; this.engine.setAngleMode('GRA'); }
+      this.refreshResult();
       this.exitSetup();
       return;
     }
 
     if (this.setupSubmenu === 'FORMAT') {
-      if (key === '1') this.numFormat = 'Fix';
-      else if (key === '2') this.numFormat = 'Sci';
-      else if (key === '3') this.numFormat = 'Norm';
-      this.exitSetup();
+      const type = { '1': 'Fix', '2': 'Sci', '3': 'Norm' }[key];
+      if (type) {
+        this.setupSubmenu = `FORMAT_${type}`;
+        this.renderSetup();
+      }
+      return;
+    }
+
+    if (this.setupSubmenu && this.setupSubmenu.startsWith('FORMAT_')) {
+      const type = this.setupSubmenu.slice(7);
+      if (type === 'Norm' ? (key === '1' || key === '2') : /^[0-9]$/.test(key)) {
+        this.numFormat = type;
+        this.numDigits = Number(key);
+        this.refreshResult();
+        this.exitSetup();
+      }
       return;
     }
 
@@ -5058,6 +4544,7 @@ class CasioApp {
     if (this.setupSubmenu === 'FRACTION') {
       if (key === '1') this.fractionFormat = 'ab/c';
       else if (key === '2') this.fractionFormat = 'd/c';
+      this.refreshResult();
       this.exitSetup();
       return;
     }
@@ -5065,6 +4552,7 @@ class CasioApp {
     if (this.setupSubmenu === 'COMPLEX') {
       if (key === '1') this.cmplxFormat = 'a+bi';
       else if (key === '2') this.cmplxFormat = 'r∠θ';
+      this.refreshResult();
       this.exitSetup();
       return;
     }
@@ -5098,8 +4586,8 @@ class CasioApp {
     }
 
     if (this.setupSubmenu === 'DECIMAL_MARK') {
-      if (key === '1') this.decimalMark = '.';
-      else if (key === '2') this.decimalMark = ',';
+      if (key === '1') this.display.decimalMark = '.';
+      else if (key === '2') this.display.decimalMark = ',';
       this.exitSetup();
       return;
     }
@@ -5195,8 +4683,9 @@ class CasioApp {
     this.setupSubmenu = null;
     this.display.showView('NORMAL');
     this.display.updateIndicators(this.state);
-    this.display.renderExpression(this.expression, this.cursorPos);
-    this.display.setResult(this.displayResult);
+    this.display.renderExpression(this.expression, this.cursorPos, !this.justCalculated);
+    if (this.justCalculated || !this.expression) this.display.setResult(this.displayResult);
+    else this.display.setMode('input');
   }
 
   // -------------------------------------------------------------
@@ -5205,54 +4694,48 @@ class CasioApp {
   openOptionMenu() {
     this.osState = 'OPTN';
     this.optnSubmenu = null;
+    this.optnPage = 0;
     this.renderOptn();
+  }
+
+  // Các mục OPTN theo phương thức đang dùng: [nhãn Việt, nhãn Anh, ký hiệu chèn | tên menu con]
+  optnItems() {
+    if (this.optnSubmenu === 'HYP') {
+      return ['sinh', 'cosh', 'tanh', 'sinh⁻¹', 'cosh⁻¹', 'tanh⁻¹'].map((f) => [f, f, { insert: `${f}(` }]);
+    }
+    if (this.optnSubmenu === 'ANGLE_SYM') {
+      return [['°', '°', { insert: 'ᵒ' }], ['ʳ', 'ʳ', { insert: 'ʳ' }], ['ᵍ', 'ᵍ', { insert: 'ᵍ' }]];
+    }
+    if (this.optnSubmenu === 'ENG_SYM') {
+      return ['m', 'μ', 'n', 'p', 'f', 'k', 'M', 'G', 'T', 'P', 'E'].map((u) => [u, u, { insert: `‹${u}›` }]);
+    }
+    const common = [
+      ['Hàm hyperbol', 'Hyperbolic Func', { menu: 'HYP' }],
+      ['Đơn vị góc', 'Angle Unit', { menu: 'ANGLE_SYM' }],
+      ['Ký hiệu kỹ thuật', 'Engineer Symbol', { menu: 'ENG_SYM' }]
+    ];
+    if (this.state.currentMode !== 2) return common;
+    return [
+      ['Argument', 'Argument', { insert: 'Arg(' }],
+      ['Số phức liên hợp', 'Conjugate', { insert: 'Conjg(' }],
+      ['Phần thực', 'Real Part', { insert: 'ReP(' }],
+      ['Phần ảo', 'Imaginary Part', { insert: 'ImP(' }],
+      ['▶r∠θ', '▶r∠θ', { insert: '▶r∠θ' }],
+      ['▶a+bi', '▶a+bi', { insert: '▶a+bi' }],
+      ...common
+    ];
   }
 
   renderOptn() {
     const isVi = this.display.language === 'VI';
-    if (this.optnSubmenu === 'HYP') {
-      this.display.renderList(isVi ? 'Hàm hyperbol' : 'Hyperbolic', [
-        '1:sinh',
-        '2:cosh',
-        '3:tanh',
-        '4:sinh⁻¹'
-      ], false, false);
-      return;
-    }
-    if (this.optnSubmenu === 'ANGLE_SYM') {
-      this.display.renderList(isVi ? 'Đơn vị góc' : 'Angle Unit', [
-        '1:°',
-        '2:r',
-        '3:g'
-      ], false, false);
-      return;
-    }
-
-    if (this.state.currentMode === 2) {
-      this.display.renderList(isVi ? 'TÙY CHỌN' : 'OPTION', isVi ? [
-        '1:i',
-        '2:∠',
-        '3:Số phức liên hợp',
-        '4:Arg'
-      ] : [
-        '1:i',
-        '2:∠',
-        '3:Conjugate',
-        '4:Arg'
-      ], false, false);
-    } else {
-      this.display.renderList(isVi ? 'TÙY CHỌN' : 'OPTION', isVi ? [
-        '1:Hàm hyperbol',
-        '2:Đơn vị góc',
-        '3:Ký hiệu kỹ thuật',
-        '4:Ký hiệu số'
-      ] : [
-        '1:Hyperbolic Func',
-        '2:Angle Unit',
-        '3:Engineer Symbol',
-        '4:Number Notation'
-      ], false, false);
-    }
+    const titles = {
+      HYP: ['Hàm hyperbol', 'Hyperbolic'], ANGLE_SYM: ['Đơn vị góc', 'Angle Unit'], ENG_SYM: ['Ký hiệu kỹ thuật', 'Engineer Symbol']
+    };
+    const title = titles[this.optnSubmenu] || ['TÙY CHỌN', 'OPTION'];
+    const items = this.optnItems();
+    const page = this.optnPage || 0;
+    const rows = items.slice(page * 4, page * 4 + 4).map((it, i) => `${i + 1}:${isVi ? it[0] : it[1]}`);
+    this.display.renderList(isVi ? title[0] : title[1], rows, page > 0, (page + 1) * 4 < items.length);
   }
 
   handleOptnKey(key) {
@@ -5263,52 +4746,60 @@ class CasioApp {
     if (key === 'LEFT') {
       if (this.optnSubmenu) {
         this.optnSubmenu = null;
+        this.optnPage = 0;
         this.renderOptn();
       } else {
         this.exitOptn();
       }
       return;
     }
-
-    if (this.optnSubmenu === 'HYP') {
-      if (key === '1') this.insert('sinh(');
-      else if (key === '2') this.insert('cosh(');
-      else if (key === '3') this.insert('tanh(');
-      else if (key === '4') this.insert('sinh⁻¹(');
-      this.exitOptn();
+    const items = this.optnItems();
+    const page = this.optnPage || 0;
+    if (key === 'DOWN' || key === 'UP') {
+      const next = page + (key === 'DOWN' ? 1 : -1);
+      if (next >= 0 && next * 4 < items.length) this.optnPage = next;
+      this.renderOptn();
       return;
     }
-    if (this.optnSubmenu === 'ANGLE_SYM') {
-      if (key === '1') this.insert('°');
-      else if (key === '2') this.insert('r');
-      else if (key === '3') this.insert('g');
-      this.exitOptn();
+    if (!['1', '2', '3', '4'].includes(key)) return;
+    const item = items[page * 4 + Number(key) - 1];
+    if (!item) return;
+    if (item[2].menu) {
+      this.optnSubmenu = item[2].menu;
+      this.optnPage = 0;
+      this.renderOptn();
       return;
     }
-
-    if (this.state.currentMode === 2) {
-      if (key === '1') this.insert('i');
-      else if (key === '2') this.insert('∠');
-      else if (key === '3') this.insert('Conj(');
-      else if (key === '4') this.insert('Arg(');
-      this.exitOptn();
-    } else {
-      if (key === '1') {
-        this.optnSubmenu = 'HYP';
-        this.renderOptn();
-      } else if (key === '2') {
-        this.optnSubmenu = 'ANGLE_SYM';
-        this.renderOptn();
-      } else {
-        this.exitOptn();
-      }
-    }
+    this.exitOptn();
+    this.insert(item[2].insert);
   }
 
   exitOptn() {
     this.osState = 'NORMAL';
     this.optnSubmenu = null;
     this.display.showView('NORMAL');
+    this.display.renderExpression(this.expression, this.cursorPos, !this.justCalculated);
+  }
+
+  // Sau khi có kết quả, phép toán bấm tiếp sẽ dùng Ans (ví dụ 1+2 = rồi ×3 thành Ans×3).
+  continueWithAns() {
+    if (!this.justCalculated) return;
+    this.calcState = null;
+    this.justCalculated = false;
+    this.expression = this.errorPos === null ? 'Ans' : '';
+    this.cursorPos = this.expression.length;
+    this.displayResult = '';
+    this.display.setResult('');
+  }
+
+  // e^□, 10^□ và ×10^□: con trỏ nằm sẵn trong ô số mũ, bấm ▶ để ra ngoài.
+  insertPowerOf(base) {
+    if (base === '⏨') this.continueWithAns();
+    this.prepareForInput(true);
+    const before = this.expression.slice(0, this.cursorPos);
+    const after = this.expression.slice(this.cursorPos);
+    this.expression = `${before}${base}^{}${after}`;
+    this.cursorPos = before.length + base.length + 2;
     this.display.renderExpression(this.expression, this.cursorPos);
   }
 
@@ -5327,10 +4818,11 @@ class CasioApp {
   }
 
   insertFrac() {
+    this.continueWithAns();
     this.prepareForInput(true);
     const before = this.expression.slice(0, this.cursorPos);
     const after = this.expression.slice(this.cursorPos);
-    const match = before.match(/([0-9.]+)$/);
+    const match = before.match(/((?:[0-9.]+|Ans|[A-FMxyzπ])+)$/);
     if (match) {
       const num = match[1];
       const prefix = before.slice(0, before.length - num.length);
@@ -5370,7 +4862,7 @@ class CasioApp {
     const before = this.expression.slice(0, this.cursorPos);
     const after = this.expression.slice(this.cursorPos);
     let prefix = '';
-    if (!before || /[+\-*\/(\s]$/.test(before)) {
+    if (!/[0-9.]$/.test(before)) {
       prefix = '0.';
     } else if (/[0-9]$/.test(before) && !/[0-9]\.[0-9]*$/.test(before)) {
       prefix = '.';
@@ -5390,11 +4882,8 @@ class CasioApp {
   }
 
   insertPow() {
-    if (this.justCalculated) {
-      this.expression = 'Ans';
-      this.cursorPos = 3;
-      this.justCalculated = false;
-    }
+    this.continueWithAns();
+    this.prepareForInput(false);
     const before = this.expression.slice(0, this.cursorPos);
     const after = this.expression.slice(this.cursorPos);
     this.expression = `${before}^{}${after}`;
@@ -5421,11 +4910,7 @@ class CasioApp {
   }
 
   insertIntegral() {
-    if (this.justCalculated) {
-      this.expression = '';
-      this.cursorPos = 0;
-      this.justCalculated = false;
-    }
+    this.prepareForInput(true);
     const before = this.expression.slice(0, this.cursorPos);
     const after = this.expression.slice(this.cursorPos);
     this.expression = `${before}\\int{}{}{}${after}`;
@@ -5451,6 +4936,15 @@ class CasioApp {
     this.expression = `${before}\\sum{}{}{}${after}`;
     // Cursor starts in expr (slot 3)
     this.cursorPos = before.length + `\\sum{}{}{`.length;
+    this.display.renderExpression(this.expression, this.cursorPos);
+  }
+
+  insertProd() {
+    this.prepareForInput(true);
+    const before = this.expression.slice(0, this.cursorPos);
+    const after = this.expression.slice(this.cursorPos);
+    this.expression = `${before}\\prod{}{}{}${after}`;
+    this.cursorPos = before.length + `\\prod{}{}{`.length;
     this.display.renderExpression(this.expression, this.cursorPos);
   }
 
@@ -5483,6 +4977,11 @@ class CasioApp {
   }
 
   selectMode(modeId) {
+    this.calcState = null;
+    // Rời phương thức Complex thì phần ảo trong các biến không còn dùng được.
+    if (modeId !== 2) {
+      for (const v of Object.values(this.engine.exactVars)) { v.im = 0; v.exi = null; }
+    }
     this.state.currentMode = modeId;
     const modeMap = {
       1: 'COMP', 2: 'CMPLX', 3: 'BASE-N', 4: 'MAT', 5: 'VCT',
@@ -6409,7 +5908,7 @@ class CasioApp {
 
       if (key === 'LEFT') {
         if (this.table.cursor > 0) {
-          this.table.cursor--;
+          this.table.cursor -= CasioCore.tokenLenBefore(this.table[fn], this.table.cursor);
           this.renderTableFx();
         }
         return;
@@ -6417,7 +5916,7 @@ class CasioApp {
 
       if (key === 'RIGHT') {
         if (this.table.cursor < this.table[fn].length) {
-          this.table.cursor++;
+          this.table.cursor += CasioCore.tokenLenAfter(this.table[fn], this.table.cursor);
           this.renderTableFx();
         }
         return;
@@ -6440,10 +5939,11 @@ class CasioApp {
 
       if (key === 'DEL') {
         if (this.table.cursor > 0) {
-          const before = this.table[fn].slice(0, this.table.cursor - 1);
+          const len = CasioCore.tokenLenBefore(this.table[fn], this.table.cursor);
+          const before = this.table[fn].slice(0, this.table.cursor - len);
           const after = this.table[fn].slice(this.table.cursor);
           this.table[fn] = before + after;
-          this.table.cursor--;
+          this.table.cursor -= len;
           this.renderTableFx();
         }
         return;
@@ -6471,34 +5971,12 @@ class CasioApp {
         return;
       }
 
-      // Mathematical functions and inputs
-      const tokenMap = {
-        '0': '0', '1': '1', '2': '2', '3': '3', '4': '4',
-        '5': '5', '6': '6', '7': '7', '8': '8', '9': '9',
-        '.': '.', 'add': '+', 'sub': '−', 'mul': '×', 'div': '÷',
-        'open_paren': '(', 'close_paren': ')',
-        'sqr': '^2', 'pow': '^', 'sqrt': '√(',
-        'sin': this.state.shift ? 'sin⁻¹(' : 'sin(',
-        'cos': this.state.shift ? 'cos⁻¹(' : 'cos(',
-        'tan': this.state.shift ? 'tan⁻¹(' : 'tan(',
-        'ln': 'ln(', 'log': 'log(',
-        'frac': '\\frac{}{}',
-        'neg': '(-)', 'Ans': 'Ans',
-        'x10x': this.state.shift ? 'π' : '×10^('
-      };
-
-      if (this.state.shift) {
-        this.state.shift = false;
-        this.display.updateIndicators(this.state);
-      }
-      if (this.state.alpha) {
-        this.state.alpha = false;
-        this.display.updateIndicators(this.state);
-      }
-
-      if (tokenMap[key]) {
-        this.insertTableToken(tokenMap[key]);
-      }
+      // Hàm và phép toán (kể cả SHIFT/ALPHA) theo cùng bảng phím nhập dòng của CALC/SOLVE
+      const token = this.linearToken(key);
+      this.state.shift = false;
+      this.state.alpha = false;
+      this.display.updateIndicators(this.state);
+      if (token) this.insertTableToken(token);
       return;
     }
 
@@ -7806,13 +7284,19 @@ class CasioApp {
 
   insert(token) {
     this.saveUndoState();
-    if (this.justCalculated && !['+','−','×','÷','^'].includes(token)) {
-      this.expression = '';
-      this.cursorPos = 0;
+    if (this.justCalculated) {
+      const continues = ['+', '−', '×', '÷', '÷R', '^2', '^3', '^(-1)', '!', '%', ' nPr ', ' nCr ', '∠'].includes(token) ||
+        token.includes('▶') || /^‹.›$|^[ᵒʳᵍ]$/.test(token);
+      if (continues) this.continueWithAns();
+      else {
+        this.expression = '';
+        this.cursorPos = 0;
+      }
       this.displayResult = '';
       this.display.setResult('');
     }
     this.justCalculated = false;
+    this.calcState = null;
     this.display.setMode('input');
 
     const before = this.expression.slice(0, this.cursorPos);
@@ -7919,7 +7403,7 @@ class CasioApp {
     }
 
     // 4. Summation: \sum{lower}{upper}{expr}
-    const sumRegex = /\\sum(?=\{)/g;
+    const sumRegex = /\\(?:sum|prod)(?=\{)/g;
     while ((m = sumRegex.exec(expr)) !== null) {
       const a1 = findArg(m.index);
       if (a1) {
@@ -8076,6 +7560,8 @@ class CasioApp {
         checkPart('expr', t.expr);
       } else if (t.type === 'pow') {
         checkPart('exp', t.exp);
+      } else if (t.type === 'recurring') {
+        checkPart('digits', t.digits);
       }
     }
 
@@ -8088,516 +7574,119 @@ class CasioApp {
     return list.length > 0 ? list[0] : null;
   }
 
-  getLeafSlots(expr) {
-    const templates = this.parseTemplates(expr);
-    const allSlots = [];
-    for (const t of templates) {
-      if (t.type === 'frac') {
-        allSlots.push({ template: t, part: 'num', start: t.num.start, end: t.num.end, text: t.num.text });
-        allSlots.push({ template: t, part: 'den', start: t.den.start, end: t.den.end, text: t.den.text });
-      } else if (t.type === 'mixedfrac') {
-        allSlots.push({ template: t, part: 'whole', start: t.whole.start, end: t.whole.end, text: t.whole.text });
-        allSlots.push({ template: t, part: 'num', start: t.num.start, end: t.num.end, text: t.num.text });
-        allSlots.push({ template: t, part: 'den', start: t.den.start, end: t.den.end, text: t.den.text });
-      } else if (t.type === 'nthroot') {
-        allSlots.push({ template: t, part: 'root', start: t.root.start, end: t.root.end, text: t.root.text });
-        allSlots.push({ template: t, part: 'rad', start: t.rad.start, end: t.rad.end, text: t.rad.text });
-      } else if (t.type === 'int' || t.type === 'sum') {
-        allSlots.push({ template: t, part: 'upper', start: t.upper.start, end: t.upper.end, text: t.upper.text });
-        allSlots.push({ template: t, part: 'expr', start: t.expr.start, end: t.expr.end, text: t.expr.text });
-        allSlots.push({ template: t, part: 'lower', start: t.lower.start, end: t.lower.end, text: t.lower.text });
-      } else if (t.type === 'diff') {
-        allSlots.push({ template: t, part: 'expr', start: t.expr.start, end: t.expr.end, text: t.expr.text });
-        allSlots.push({ template: t, part: 'point', start: t.point.start, end: t.point.end, text: t.point.text });
-      } else if (t.type === 'logbase') {
-        allSlots.push({ template: t, part: 'base', start: t.base.start, end: t.base.end, text: t.base.text });
-        allSlots.push({ template: t, part: 'expr', start: t.expr.start, end: t.expr.end, text: t.expr.text });
-      } else if (t.type === 'pow') {
-        allSlots.push({ template: t, part: 'exp', start: t.exp.start, end: t.exp.end, text: t.exp.text });
-      } else if (t.type === 'recurring') {
-        allSlots.push({ template: t, part: 'digits', start: t.digits.start, end: t.digits.end, text: t.digits.text });
-      }
+  // ▲▼ đi giữa các ô của khuôn trong cùng chứa con trỏ; ngoài khuôn thì về đầu/cuối biểu thức.
+  navigateVertical(dir) {
+    if (!this.expression) {
+      if (dir < 0) this.navigateHistory(0);
+      return;
     }
-    const leafs = [];
-    for (let i = 0; i < allSlots.length; i++) {
-      const s = allSlots[i];
-      let containsOther = false;
-      for (let j = 0; j < allSlots.length; j++) {
-        if (i !== j) {
-          const o = allSlots[j];
-          if (o.start >= s.start && o.end <= s.end && (o.start > s.start || o.end < s.end)) {
-            containsOther = true;
-            break;
-          }
-        }
-      }
-      if (!containsOther) leafs.push(s);
-    }
-    leafs.sort((a, b) => a.start - b.start);
-    return leafs;
-  }
-
-  getVerticalSlotsForCursor(expr, cursorPos) {
-    const templates = this.parseTemplates(expr);
-    if (!templates || templates.length === 0) return [];
-
-    const roots = [];
-    for (const t of templates) {
-      let isChild = false;
-      for (const parent of templates) {
-        if (parent !== t && t.fullStart >= parent.fullStart && t.fullEnd <= parent.fullEnd) {
-          isChild = true;
-          break;
-        }
-      }
-      if (!isChild) roots.push(t);
-    }
-
-    let currentRoot = null;
-    for (const r of roots) {
-      if (cursorPos >= r.fullStart && cursorPos <= r.fullEnd) {
-        currentRoot = r;
+    const fraction = { num: [null, 'den'], den: ['num', null] };
+    const limits = { expr: ['upper', 'lower'], lower: ['upper', null], upper: [null, 'lower'] };
+    const moves = {
+      frac: fraction, mixedfrac: fraction, int: limits, sum: limits,
+      diff: { expr: [null, 'point'], point: ['expr', null] },
+      logbase: { expr: [null, 'base'], base: ['expr', null] },
+      nthroot: { root: [null, 'rad'], rad: ['root', null] },
+      pow: { exp: [null, 'out'] }
+    };
+    let target = dir < 0 ? 0 : this.expression.length;
+    for (const { template, part } of this.findAllActiveSlots(this.expression, this.cursorPos)) {
+      const to = ((moves[template.type] || {})[part] || [])[dir < 0 ? 0 : 1];
+      if (to) {
+        target = to === 'out' ? template.fullEnd : template[to].end;
         break;
       }
     }
-    if (!currentRoot) return [];
-
-    const allLeafs = this.getLeafSlots(expr);
-    return allLeafs.filter(l => l.start >= currentRoot.fullStart && l.end <= currentRoot.fullEnd);
+    this.cursorPos = target;
+    this.display.renderExpression(this.expression, this.cursorPos);
   }
 
-  navigateVertical(dir) {
-    const vSlots = this.getVerticalSlotsForCursor(this.expression, this.cursorPos);
-    if (vSlots && vSlots.length > 1) {
-      let curIdx = -1;
-      for (let i = 0; i < vSlots.length; i++) {
-        const s = vSlots[i];
-        if (this.cursorPos >= s.start && this.cursorPos <= s.end) {
-          curIdx = i;
-          break;
-        }
-      }
-      if (curIdx === -1) {
-        let minDist = Infinity;
-        for (let i = 0; i < vSlots.length; i++) {
-          const s = vSlots[i];
-          const dist = Math.min(Math.abs(this.cursorPos - s.start), Math.abs(this.cursorPos - s.end));
-          if (dist < minDist) {
-            minDist = dist;
-            curIdx = i;
-          }
-        }
-      }
-
-      if (curIdx !== -1) {
-        const targetIdx = curIdx + dir;
-        if (targetIdx >= 0 && targetIdx < vSlots.length) {
-          this.cursorPos = vSlots[targetIdx].start;
-          this.display.renderExpression(this.expression, this.cursorPos);
-          return;
-        }
-      }
-    }
-
-    // Exponent exit: if inside pow and pressing DOWN, exit exponent
-    const active = this.findActiveSlot(this.expression, this.cursorPos);
-    if (active && active.template.type === 'pow' && dir > 0) {
-      this.cursorPos = active.template.fullEnd;
-      this.display.renderExpression(this.expression, this.cursorPos);
-      return;
-    }
-
-    this.navigateHistory(dir);
+  // Thứ tự đi qua các ô của mỗi khuôn. enter: ô vào đầu tiên; ô không có tên kế tiếp thì ra khỏi khuôn.
+  static get SLOT_ORDER() {
+    const single = (part) => [{ enter: part }, { enter: part }];
+    const calculus = [{ enter: 'expr', lower: 'expr', upper: 'expr' }, { enter: 'expr', expr: 'upper', upper: 'lower' }];
+    return {
+      frac: [{ enter: 'num', num: 'den' }, { enter: 'den', den: 'num' }],
+      mixedfrac: [{ enter: 'whole', whole: 'num', num: 'den' }, { enter: 'den', den: 'num', num: 'whole' }],
+      int: calculus,
+      sum: calculus,
+      diff: [{ enter: 'expr', expr: 'point' }, { enter: 'point', point: 'expr' }],
+      logbase: [{ enter: 'base', base: 'expr' }, { enter: 'expr', expr: 'base' }],
+      nthroot: [{ enter: 'root', root: 'rad' }, { enter: 'rad', rad: 'root' }],
+      cbrt: single('rad'),
+      sqrt: single('rad'),
+      abs: single('expr'),
+      pow: single('exp'),
+      recurring: single('digits')
+    };
   }
 
   moveCursor(delta) {
-    if (this.justCalculated) {
-      this.justCalculated = false;
-      this.cursorPos = delta < 0 ? 0 : this.expression.length;
-      this.display.renderExpression(this.expression, this.cursorPos);
-      return;
-    }
-
-    const templates = this.parseTemplates(this.expression);
-    const active = this.findActiveSlot(this.expression, this.cursorPos);
+    const expr = this.expression;
+    const pos = this.cursorPos;
+    const order = CasioApp.SLOT_ORDER;
+    const active = this.findActiveSlot(expr, pos);
+    const templates = this.parseTemplates(expr);
 
     if (delta > 0) {
-      // RIGHT
-      if (active) {
+      const ahead = templates.find((t) => t.fullStart === pos);
+      if (active && pos === active.slot.end) {
         const t = active.template;
-        if (t.type === 'frac') {
-          if (active.part === 'num') {
-            if (this.cursorPos < t.num.end) this.cursorPos++;
-            else this.cursorPos = t.den.start;
-          } else {
-            if (this.cursorPos < t.den.end) this.cursorPos++;
-            else this.cursorPos = t.fullEnd;
-          }
-        } else if (t.type === 'mixedfrac') {
-          if (active.part === 'whole') {
-            if (this.cursorPos < t.whole.end) this.cursorPos++;
-            else this.cursorPos = t.num.start;
-          } else if (active.part === 'num') {
-            if (this.cursorPos < t.num.end) this.cursorPos++;
-            else this.cursorPos = t.den.start;
-          } else {
-            if (this.cursorPos < t.den.end) this.cursorPos++;
-            else this.cursorPos = t.fullEnd;
-          }
-        } else if (t.type === 'int') {
-          if (active.part === 'lower') {
-            if (this.cursorPos < t.lower.end) this.cursorPos++;
-            else this.cursorPos = t.expr.start;
-          } else if (active.part === 'upper') {
-            if (this.cursorPos < t.upper.end) this.cursorPos++;
-            else this.cursorPos = t.expr.start;
-          } else {
-            if (this.cursorPos < t.expr.end) this.cursorPos++;
-            else this.cursorPos = t.fullEnd;
-          }
-        } else if (t.type === 'sum') {
-          if (active.part === 'lower') {
-            if (this.cursorPos < t.lower.end) this.cursorPos++;
-            else this.cursorPos = t.expr.start;
-          } else if (active.part === 'upper') {
-            if (this.cursorPos < t.upper.end) this.cursorPos++;
-            else this.cursorPos = t.expr.start;
-          } else {
-            if (this.cursorPos < t.expr.end) this.cursorPos++;
-            else this.cursorPos = t.fullEnd;
-          }
-        } else if (t.type === 'diff') {
-          if (active.part === 'expr') {
-            if (this.cursorPos < t.expr.end) this.cursorPos++;
-            else this.cursorPos = t.point.start;
-          } else {
-            if (this.cursorPos < t.point.end) this.cursorPos++;
-            else this.cursorPos = t.fullEnd;
-          }
-        } else if (t.type === 'logbase') {
-          if (active.part === 'base') {
-            if (this.cursorPos < t.base.end) this.cursorPos++;
-            else this.cursorPos = t.expr.start;
-          } else {
-            if (this.cursorPos < t.expr.end) this.cursorPos++;
-            else this.cursorPos = t.fullEnd;
-          }
-        } else if (t.type === 'nthroot') {
-          if (active.part === 'root') {
-            if (this.cursorPos < t.root.end) this.cursorPos++;
-            else this.cursorPos = t.rad.start;
-          } else {
-            if (this.cursorPos < t.rad.end) this.cursorPos++;
-            else this.cursorPos = t.fullEnd;
-          }
-        } else if (t.type === 'cbrt') {
-          if (this.cursorPos < t.rad.end) this.cursorPos++;
-          else this.cursorPos = t.fullEnd;
-        } else if (t.type === 'sqrt') {
-          if (this.cursorPos < t.rad.end) this.cursorPos++;
-          else this.cursorPos = t.fullEnd;
-        } else if (t.type === 'abs') {
-          if (this.cursorPos < t.expr.end) this.cursorPos++;
-          else this.cursorPos = t.fullEnd;
-        } else if (t.type === 'pow') {
-          if (this.cursorPos < t.exp.end) this.cursorPos++;
-          else this.cursorPos = t.fullEnd;
-        }
+        const next = order[t.type][0][active.part];
+        this.cursorPos = next ? t[next].start : t.fullEnd;
+      } else if (ahead) {
+        this.cursorPos = ahead[order[ahead.type][0].enter].start;
       } else {
-        let entered = false;
-        for (const t of templates) {
-          if (this.cursorPos === t.fullStart) {
-            if (t.type === 'frac') this.cursorPos = t.num.start;
-            else if (t.type === 'mixedfrac') this.cursorPos = t.whole.start;
-            else if (t.type === 'int') this.cursorPos = t.expr.start;
-            else if (t.type === 'sum') this.cursorPos = t.expr.start;
-            else if (t.type === 'diff') this.cursorPos = t.expr.start;
-            else if (t.type === 'logbase') this.cursorPos = t.base.start;
-            else if (t.type === 'nthroot') this.cursorPos = t.root.start;
-            else if (t.type === 'cbrt') this.cursorPos = t.rad.start;
-            else if (t.type === 'sqrt') this.cursorPos = t.rad.start;
-            else if (t.type === 'abs') this.cursorPos = t.expr.start;
-            else if (t.type === 'pow') this.cursorPos = t.exp.start;
-            entered = true;
-            break;
-          }
-        }
-        if (!entered && this.cursorPos < this.expression.length) {
-          this.cursorPos++;
-        }
+        this.cursorPos = pos + CasioCore.tokenLenAfter(expr, pos);
       }
     } else {
-      // LEFT
-      if (active) {
+      const behind = templates.find((t) => t.fullEnd === pos);
+      if (active && pos === active.slot.start) {
         const t = active.template;
-        if (t.type === 'frac') {
-          if (active.part === 'den') {
-            if (this.cursorPos > t.den.start) this.cursorPos--;
-            else this.cursorPos = t.num.end;
-          } else {
-            if (this.cursorPos > t.num.start) this.cursorPos--;
-            else this.cursorPos = t.fullStart;
-          }
-        } else if (t.type === 'mixedfrac') {
-          if (active.part === 'den') {
-            if (this.cursorPos > t.den.start) this.cursorPos--;
-            else this.cursorPos = t.num.end;
-          } else if (active.part === 'num') {
-            if (this.cursorPos > t.num.start) this.cursorPos--;
-            else this.cursorPos = t.whole.end;
-          } else {
-            if (this.cursorPos > t.whole.start) this.cursorPos--;
-            else this.cursorPos = t.fullStart;
-          }
-        } else if (t.type === 'int') {
-          if (active.part === 'expr') {
-            if (this.cursorPos > t.expr.start) this.cursorPos--;
-            else this.cursorPos = t.upper.end;
-          } else if (active.part === 'upper') {
-            if (this.cursorPos > t.upper.start) this.cursorPos--;
-            else this.cursorPos = t.lower.end;
-          } else {
-            if (this.cursorPos > t.lower.start) this.cursorPos--;
-            else this.cursorPos = t.fullStart;
-          }
-        } else if (t.type === 'sum') {
-          if (active.part === 'expr') {
-            if (this.cursorPos > t.expr.start) this.cursorPos--;
-            else this.cursorPos = t.upper.end;
-          } else if (active.part === 'upper') {
-            if (this.cursorPos > t.upper.start) this.cursorPos--;
-            else this.cursorPos = t.lower.end;
-          } else {
-            if (this.cursorPos > t.lower.start) this.cursorPos--;
-            else this.cursorPos = t.fullStart;
-          }
-        } else if (t.type === 'diff') {
-          if (active.part === 'point') {
-            if (this.cursorPos > t.point.start) this.cursorPos--;
-            else this.cursorPos = t.expr.end;
-          } else {
-            if (this.cursorPos > t.expr.start) this.cursorPos--;
-            else this.cursorPos = t.fullStart;
-          }
-        } else if (t.type === 'logbase') {
-          if (active.part === 'expr') {
-            if (this.cursorPos > t.expr.start) this.cursorPos--;
-            else this.cursorPos = t.base.end;
-          } else {
-            if (this.cursorPos > t.base.start) this.cursorPos--;
-            else this.cursorPos = t.fullStart;
-          }
-        } else if (t.type === 'nthroot') {
-          if (active.part === 'rad') {
-            if (this.cursorPos > t.rad.start) this.cursorPos--;
-            else this.cursorPos = t.root.end;
-          } else {
-            if (this.cursorPos > t.root.start) this.cursorPos--;
-            else this.cursorPos = t.fullStart;
-          }
-        } else if (t.type === 'cbrt') {
-          if (this.cursorPos > t.rad.start) this.cursorPos--;
-          else this.cursorPos = t.fullStart;
-        } else if (t.type === 'sqrt') {
-          if (this.cursorPos > t.rad.start) this.cursorPos--;
-          else this.cursorPos = t.fullStart;
-        } else if (t.type === 'abs') {
-          if (this.cursorPos > t.expr.start) this.cursorPos--;
-          else this.cursorPos = t.fullStart;
-        } else if (t.type === 'pow') {
-          if (this.cursorPos > t.exp.start) this.cursorPos--;
-          else this.cursorPos = t.fullStart;
-        }
+        const prev = order[t.type][1][active.part];
+        this.cursorPos = prev ? t[prev].end : t.fullStart;
+      } else if (behind) {
+        this.cursorPos = behind[order[behind.type][1].enter].end;
       } else {
-        let entered = false;
-        for (const t of templates) {
-          if (this.cursorPos === t.fullEnd) {
-            if (t.type === 'frac') this.cursorPos = t.den.end;
-            else if (t.type === 'mixedfrac') this.cursorPos = t.den.end;
-            else if (t.type === 'int') this.cursorPos = t.expr.end;
-            else if (t.type === 'sum') this.cursorPos = t.expr.end;
-            else if (t.type === 'diff') this.cursorPos = t.point.end;
-            else if (t.type === 'logbase') this.cursorPos = t.expr.end;
-            else if (t.type === 'nthroot') this.cursorPos = t.rad.end;
-            else if (t.type === 'cbrt') this.cursorPos = t.rad.end;
-            else if (t.type === 'sqrt') this.cursorPos = t.rad.end;
-            else if (t.type === 'abs') this.cursorPos = t.expr.end;
-            else if (t.type === 'pow') this.cursorPos = t.exp.end;
-            entered = true;
-            break;
-          }
-        }
-        if (!entered && this.cursorPos > 0) {
-          this.cursorPos--;
-        }
+        this.cursorPos = pos - CasioCore.tokenLenBefore(expr, pos);
       }
     }
     this.display.renderExpression(this.expression, this.cursorPos);
   }
 
   deleteChar() {
+    if (this.justCalculated) { // DEL khi đang xem kết quả: quay lại sửa biểu thức
+      this.justCalculated = false;
+      this.displayResult = '';
+      this.display.setResult('');
+      this.display.setMode('input');
+      this.cursorPos = this.expression.length;
+    }
     this.saveUndoState();
-    if (this.cursorPos <= 0 && this.expression.length === 0) return;
+    const expr = this.expression;
+    const pos = this.cursorPos;
+    if (pos <= 0) return;
 
-    const templates = this.parseTemplates(this.expression);
-    const active = this.findActiveSlot(this.expression, this.cursorPos);
+    const order = CasioApp.SLOT_ORDER;
+    const active = this.findActiveSlot(expr, pos);
+    const behind = this.parseTemplates(expr).find((t) => t.fullEnd === pos);
 
-    if (active) {
+    if (active && pos === active.slot.start) {
       const t = active.template;
-      if (this.cursorPos > active.slot.start) {
-        const before = this.expression.slice(0, this.cursorPos - 1);
-        const after = this.expression.slice(this.cursorPos);
-        this.expression = before + after;
-        this.cursorPos--;
+      const prev = order[t.type][1][active.part];
+      const parts = Object.values(t).filter((v) => v && typeof v === 'object');
+      if (parts.every((p) => p.text === '')) {
+        this.expression = expr.slice(0, t.fullStart) + expr.slice(t.fullEnd);
+        this.cursorPos = t.fullStart;
       } else {
-        if (t.type === 'frac') {
-          if (active.part === 'den') this.cursorPos = t.num.end;
-          else {
-            if (t.num.text.length === 0 && t.den.text.length === 0) {
-              this.expression = this.expression.slice(0, t.fullStart) + this.expression.slice(t.fullEnd);
-              this.cursorPos = t.fullStart;
-            } else {
-              this.cursorPos = t.fullStart;
-            }
-          }
-        } else if (t.type === 'mixedfrac') {
-          if (active.part === 'den') this.cursorPos = t.num.end;
-          else if (active.part === 'num') this.cursorPos = t.whole.end;
-          else {
-            if (t.whole.text.length === 0 && t.num.text.length === 0 && t.den.text.length === 0) {
-              this.expression = this.expression.slice(0, t.fullStart) + this.expression.slice(t.fullEnd);
-              this.cursorPos = t.fullStart;
-            } else {
-              this.cursorPos = t.fullStart;
-            }
-          }
-        } else if (t.type === 'int') {
-          if (active.part === 'expr') this.cursorPos = t.upper.end;
-          else if (active.part === 'upper') this.cursorPos = t.lower.end;
-          else {
-            if (t.lower.text.length === 0 && t.upper.text.length === 0 && t.expr.text.length === 0) {
-              this.expression = this.expression.slice(0, t.fullStart) + this.expression.slice(t.fullEnd);
-              this.cursorPos = t.fullStart;
-            } else {
-              this.cursorPos = t.fullStart;
-            }
-          }
-        } else if (t.type === 'sum') {
-          if (active.part === 'expr') this.cursorPos = t.upper.end;
-          else if (active.part === 'upper') this.cursorPos = t.lower.end;
-          else {
-            if (t.lower.text.length === 0 && t.upper.text.length === 0 && t.expr.text.length === 0) {
-              this.expression = this.expression.slice(0, t.fullStart) + this.expression.slice(t.fullEnd);
-              this.cursorPos = t.fullStart;
-            } else {
-              this.cursorPos = t.fullStart;
-            }
-          }
-        } else if (t.type === 'diff') {
-          if (active.part === 'point') this.cursorPos = t.expr.end;
-          else {
-            if (t.expr.text.length === 0 && t.point.text.length === 0) {
-              this.expression = this.expression.slice(0, t.fullStart) + this.expression.slice(t.fullEnd);
-              this.cursorPos = t.fullStart;
-            } else {
-              this.cursorPos = t.fullStart;
-            }
-          }
-        } else if (t.type === 'logbase') {
-          if (active.part === 'expr') this.cursorPos = t.base.end;
-          else {
-            if (t.base.text.length === 0 && t.expr.text.length === 0) {
-              this.expression = this.expression.slice(0, t.fullStart) + this.expression.slice(t.fullEnd);
-              this.cursorPos = t.fullStart;
-            } else {
-              this.cursorPos = t.fullStart;
-            }
-          }
-        } else if (t.type === 'nthroot') {
-          if (active.part === 'rad') this.cursorPos = t.root.end;
-          else {
-            if (t.root.text.length === 0 && t.rad.text.length === 0) {
-              this.expression = this.expression.slice(0, t.fullStart) + this.expression.slice(t.fullEnd);
-              this.cursorPos = t.fullStart;
-            } else {
-              this.cursorPos = t.fullStart;
-            }
-          }
-        } else if (t.type === 'cbrt') {
-          if (t.rad.text.length === 0) {
-            this.expression = this.expression.slice(0, t.fullStart) + this.expression.slice(t.fullEnd);
-            this.cursorPos = t.fullStart;
-          } else {
-            this.cursorPos = t.fullStart;
-          }
-        } else if (t.type === 'sqrt') {
-          if (t.rad.text.length === 0) {
-            this.expression = this.expression.slice(0, t.fullStart) + this.expression.slice(t.fullEnd);
-            this.cursorPos = t.fullStart;
-          } else {
-            this.cursorPos = t.fullStart;
-          }
-        } else if (t.type === 'abs') {
-          if (t.expr.text.length === 0) {
-            this.expression = this.expression.slice(0, t.fullStart) + this.expression.slice(t.fullEnd);
-            this.cursorPos = t.fullStart;
-          } else {
-            this.cursorPos = t.fullStart;
-          }
-        } else if (t.type === 'pow') {
-          if (t.exp.text.length === 0) {
-            this.expression = this.expression.slice(0, t.fullStart) + this.expression.slice(t.fullEnd);
-            this.cursorPos = t.fullStart;
-          } else {
-            this.cursorPos = t.fullStart;
-          }
-        }
+        this.cursorPos = prev ? t[prev].end : t.fullStart;
       }
+    } else if (behind) {
+      this.cursorPos = behind[order[behind.type][1].enter].end;
     } else {
-      let jumpedIntoTemplate = false;
-      for (const t of templates) {
-        if (this.cursorPos === t.fullEnd) {
-          if (t.type === 'frac') this.cursorPos = t.den.end;
-          else if (t.type === 'mixedfrac') this.cursorPos = t.den.end;
-          else if (t.type === 'int') this.cursorPos = t.expr.end;
-          else if (t.type === 'sum') this.cursorPos = t.expr.end;
-          else if (t.type === 'diff') this.cursorPos = t.point.end;
-          else if (t.type === 'logbase') this.cursorPos = t.expr.end;
-          else if (t.type === 'nthroot') this.cursorPos = t.rad.end;
-          else if (t.type === 'cbrt') this.cursorPos = t.rad.end;
-          else if (t.type === 'sqrt') this.cursorPos = t.rad.end;
-          else if (t.type === 'abs') this.cursorPos = t.expr.end;
-          else if (t.type === 'pow') this.cursorPos = t.exp.end;
-          else if (t.type === 'recurring') this.cursorPos = t.digits.end;
-          jumpedIntoTemplate = true;
-          break;
-        }
-      }
-      if (!jumpedIntoTemplate && this.cursorPos > 0) {
-        const before = this.expression.slice(0, this.cursorPos);
-        const after = this.expression.slice(this.cursorPos);
-        const compoundTokens = [
-          '\\recurring{',
-          '\\frac{', '^{', '\\sqrt{', '\\nthroot{', '\\mixedfrac{',
-          '\\int{', '\\diff{', '\\sum{', '\\logbase{', '\\cbrt{', '\\abs{',
-          'sin(', 'cos(', 'tan(', 'ln(', 'log(', 'Abs(', 'sin⁻¹(', 'cos⁻¹(', 'tan⁻¹(',
-          'Pol(', 'Rec(', 'd/dx(', '∑(', 'RanInt#(', 'RanInt(', 'GCD(', 'LCM(', 'Int(', 'Intg(', 'Rnd(',
-          '10^(', 'e^(', '∛(', '×10^(',
-          'e_const', 'F_const', 'N_A', 'm_p', 'm_n', 'm_e', 'm_μ', 'a_0', 'R_∞', 'r_e',
-          'λ_Cp', 'λ_Cn', 'λ_C', 'γ_p', 'μ_N', 'μ_p', 'μ_n', 'μ_μ', 'V_m', 'c_1', 'c_2',
-          'c_0', 'ε_0', 'μ_0', 'Z_0', 'Φ_0', 'G_0', 'K_J', 'R_K', 'R_K-90', 'K_J-90',
-          'l_P', 'm_P', 't_P', 'μ_B', 'atm'
-        ];
-        let delLen = 1;
-        for (const tok of compoundTokens) {
-          if (before.endsWith(tok)) {
-            delLen = tok.length;
-            break;
-          }
-        }
-        this.expression = before.slice(0, before.length - delLen) + after;
-        this.cursorPos -= delLen;
-      }
+      const len = CasioCore.tokenLenBefore(expr, pos);
+      this.expression = expr.slice(0, pos - len) + expr.slice(pos);
+      this.cursorPos = pos - len;
     }
     this.display.renderExpression(this.expression, this.cursorPos);
   }
@@ -8608,7 +7697,11 @@ class CasioApp {
     this.cursorPos = 0;
     this.displayResult = '0';
     this.justCalculated = false;
+    this.calcState = null;
+    this.errorPos = null;
+    this.historyIndex = this.history.length;
     if (this.display) {
+      this.display.updateIndicators(this.state);
       this.display.showView('NORMAL');
       this.display.setMode('ready');
       this.display.renderExpression('', 0);
@@ -8619,43 +7712,247 @@ class CasioApp {
   }
 
   // -------------------------------------------------------------
-  // SHIFT + CALC (SOLVE) - AUTHENTIC CLASSWIZ 100% ON-SCREEN LCD
+  // NHẬP THEO DÒNG (dùng trong CALC, SOLVE và Table)
   // -------------------------------------------------------------
+  // Ký hiệu ứng với một phím, có xét SHIFT/ALPHA. null nếu phím không nhập được theo dòng.
+  linearToken(key) {
+    if (this.state.shift) {
+      return {
+        sin: 'sin⁻¹(', cos: 'cos⁻¹(', tan: 'tan⁻¹(', ln: 'e^(', log: '10^(', neg: 'log(', sqrt: '∛(', sqr: '^3',
+        recip: '!', x10x: 'π', open_paren: 'Abs(', close_paren: ',', Ans: '%', mul: ' nPr ', div: ' nCr '
+      }[key] || null;
+    }
+    if (this.state.alpha) {
+      return {
+        neg: 'A', deg: 'B', recip: 'C', sin: 'D', cos: 'E', tan: 'F', open_paren: 'x', close_paren: 'y', SD: 'z', M_plus: 'M',
+        x10x: 'e', Ans: 'PreAns', mul: 'GCD(', div: 'LCM(', add: 'Int(', sub: 'Intg('
+      }[key] || null;
+    }
+    if (/^[0-9.]$/.test(key)) return key;
+    return {
+      add: '+', sub: '−', mul: '×', div: '÷', neg: '(-)', open_paren: '(', close_paren: ')', frac: '⌟',
+      sqr: '^2', pow: '^(', recip: '^(-1)', sqrt: '√(', sin: 'sin(', cos: 'cos(', tan: 'tan(', ln: 'ln(', log: 'log(',
+      x10x: '×10^(', x_var: 'x', deg: '°', Ans: 'Ans'
+    }[key] || null;
+  }
+
+  // Xử lý phím nhập giá trị cho một ô. Trả về true nếu phím đã được dùng.
+  editLine(holder, key) {
+    if (key === 'SHIFT' || key === 'ALPHA') {
+      const name = key.toLowerCase();
+      const on = !this.state[name];
+      this.state.shift = false;
+      this.state.alpha = false;
+      this.state[name] = on;
+      this.display.updateIndicators(this.state);
+      return true;
+    }
+    if (key === 'DEL') {
+      holder.buffer = holder.buffer.slice(0, holder.buffer.length - CasioCore.tokenLenBefore(holder.buffer, holder.buffer.length));
+      return true;
+    }
+    const token = this.linearToken(key);
+    this.state.shift = false;
+    this.state.alpha = false;
+    this.display.updateIndicators(this.state);
+    if (token) holder.buffer += token;
+    return !!token;
+  }
+
+  // Tính nội dung ô rồi gán cho biến. Trả về tên lỗi hoặc null.
+  commitLine(holder, name) {
+    if (holder.buffer === '') return null;
+    try {
+      const opts = this.coreOptions();
+      this.engine.setVariable(name, CasioCore.evalStatement(CasioCore.parse(holder.buffer, opts)[0], opts).value);
+      holder.buffer = '';
+      this.syncMemoryIndicator();
+      return null;
+    } catch (e) {
+      if (e instanceof CasioCore.CasioError) return e.kind;
+      throw e;
+    }
+  }
+
+  variableText(name) {
+    const v = this.engine.exactVars[name];
+    const x = this.engine.variables[name] || 0;
+    if (v && v.im && v.re === x) return CasioCore.format(v, this.coreOptions()).decimal;
+    return this.formatCasioNumber(x);
+  }
+
   // -------------------------------------------------------------
-  // SHIFT + CALC (SOLVE) - AUTHENTIC CLASSWIZ 100% ON-SCREEN LCD
+  // CALC (trang 74-78) và đa câu lệnh (trang 39)
+  // -------------------------------------------------------------
+  startCalc() {
+    if (!this.expression.trim()) return;
+    let stmts;
+    try {
+      stmts = CasioCore.parse(this.expression, this.coreOptions());
+    } catch (e) {
+      if (!(e instanceof CasioCore.CasioError)) throw e;
+      this.showError(e);
+      return;
+    }
+    const vars = CasioCore.variablesOf(stmts.flatMap((s) => (s.type === 'expr' ? [s.e] : s.type === 'assign' ? [s.r] : [s.l, s.r])));
+    if (!vars.length) {
+      this.calculate();
+      return;
+    }
+    this.calcState = { stmts, vars, idx: 0, stmt: 0, buffer: '' };
+    this.promptCalc(0);
+  }
+
+  promptCalc(idx) {
+    this.calcState.idx = idx;
+    this.calcState.buffer = '';
+    this.osState = 'CALC_PROMPT';
+    this.renderCalcPrompt();
+  }
+
+  renderCalcPrompt() {
+    const st = this.calcState;
+    this.renderLinePrompt(this.expression, '', st.vars[st.idx], st.buffer);
+  }
+
+  renderLinePrompt(expr, header, name, buffer) {
+    this.display.setScrollArrows(false, false);
+    this.display.renderCustom(`
+      <div class="solve-screen-prompt">
+        <div class="solve-expr-line">${this.display.formatToNaturalHtml(expr)}</div>
+        <div class="solve-header-line">${header}</div>
+        <div class="solve-input-line">
+          <span class="solve-var-label">${name}=</span>
+          <span class="solve-var-val">${buffer !== '' ? this.display.formatToNaturalHtml(buffer) : this.display.formatResultHtml(this.variableText(name))}<span class="cursor"></span></span>
+        </div>
+      </div>
+    `);
+  }
+
+  handleCalcKey(key) {
+    const st = this.calcState;
+    if (this.osState === 'CALC_ERROR') {
+      if (['AC', 'LEFT', 'RIGHT', 'EQUALS'].includes(key)) {
+        this.osState = 'CALC_PROMPT';
+        this.renderCalcPrompt();
+      } else if (key === 'ON') this.clearAllToNormal();
+      return;
+    }
+    if (key === 'AC') { this.leaveLineScreen(); return; }
+    if (key === 'ON') { this.clearAllToNormal(); return; }
+    if (key === 'MENU') { this.calcState = null; this.openMenu(); return; }
+    if (['EQUALS', 'UP', 'DOWN'].includes(key)) {
+      const err = this.commitLine(st, st.vars[st.idx]);
+      if (err) {
+        this.osState = 'CALC_ERROR';
+        this.renderErrorDialog(err);
+        return;
+      }
+      if (key === 'UP') this.promptCalc(Math.max(0, st.idx - 1));
+      else if (st.idx < st.vars.length - 1) this.promptCalc(st.idx + 1);
+      else if (key === 'DOWN') this.promptCalc(st.idx);
+      else {
+        st.stmt = 0;
+        this.osState = 'NORMAL';
+        this.runCalcStatement();
+      }
+      return;
+    }
+    this.editLine(st, key);
+    this.renderCalcPrompt();
+  }
+
+  runCalcStatement(forceApprox = false) {
+    const st = this.calcState;
+    this.display.showView('NORMAL');
+    this.runStatement(st.stmts[st.stmt], forceApprox);
+    if (this.errorPos !== null) {
+      this.calcState = null;
+      return;
+    }
+    if (st.stmt < st.stmts.length - 1) this.display.showStepIndicator();
+  }
+
+  // Phím = khi đang xem kết quả: sang câu lệnh kế tiếp, hết thì hỏi lại giá trị các biến.
+  nextCalcStep() {
+    const st = this.calcState;
+    if (st.stmt < st.stmts.length - 1) st.stmt++;
+    else {
+      st.stmt = 0;
+      if (st.vars.length) {
+        this.display.updateIndicators(this.state);
+        this.promptCalc(0);
+        return;
+      }
+    }
+    this.display.updateIndicators(this.state);
+    this.runCalcStatement();
+  }
+
+  // Thoát màn hình CALC/SOLVE về lại biểu thức đang nhập.
+  leaveLineScreen() {
+    this.calcState = null;
+    this.justCalculated = false;
+    this.displayResult = '';
+    this.osState = 'NORMAL';
+    this.state.shift = false;
+    this.state.alpha = false;
+    this.display.updateIndicators(this.state);
+    this.display.setScrollArrows(false, false);
+    this.cursorPos = this.expression.length;
+    this.display.showView('NORMAL');
+    this.display.setMode('input');
+    this.display.renderExpression(this.expression, this.cursorPos);
+  }
+
+  clearAllToNormal() {
+    this.osState = 'NORMAL';
+    this.clearAll();
+  }
+
+  // -------------------------------------------------------------
+  // SOLVE (trang 78-81)
   // -------------------------------------------------------------
   startSolve() {
-    if (!this.expression.trim()) {
-      this.showSolveError('Syntax ERROR', 'Lỗi cú pháp');
+    if (this.state.currentMode !== 1 || !this.expression.trim()) return;
+    let vars;
+    try {
+      const stmts = CasioCore.parse(this.expression, this.coreOptions());
+      if (stmts.length > 1) throw new CasioCore.CasioError('Syntax ERROR', stmts[1].start);
+      const s = stmts[0];
+      vars = CasioCore.variablesOf(s.type === 'expr' ? [s.e] : [s.l, s.r]);
+    } catch (e) {
+      if (!(e instanceof CasioCore.CasioError)) throw e;
+      this.showSolveError(e.kind);
       return;
     }
-
-    // Check if expression contains variable x (or any variable)
-    const hasVariable = /[xXABCDEFyY]/.test(this.expression);
-    if (!hasVariable) {
-      this.showSolveError('Variable ERROR', 'Lỗi biến');
+    if (!vars.length) {
+      this.showSolveError('Variable ERROR');
       return;
     }
-
-    this.osState = 'SOLVE_PROMPT';
     this.solveState = {
-      expr: this.expression,
-      guess: String(this.engine.variables.x !== undefined ? this.engine.variables.x : 0),
-      buffer: '',
-      sol: null
+      expr: this.expression, vars, idx: 0, buffer: '',
+      target: vars.includes('x') ? 'x' : vars[0], sol: null
     };
-    this.display.setScrollArrows(false, false);
+    this.osState = 'SOLVE_PROMPT';
     this.renderSolvePrompt();
   }
 
-  showSolveError(enMsg, viMsg) {
-    this.osState = 'SOLVE_ERROR';
+  errorText(kind) {
+    if (this.display.language !== 'VI') return kind;
+    return {
+      'Syntax ERROR': 'Lỗi cú pháp', 'Variable ERROR': 'Lỗi biến', 'Math ERROR': 'Lỗi phép tính',
+      'Argument ERROR': 'Lỗi đối số', 'Time Out': 'Hết thời gian'
+    }[kind] || kind;
+  }
+
+  renderErrorDialog(kind) {
     const isVi = this.display.language === 'VI';
     this.display.setScrollArrows(false, false);
     this.display.renderCustom(`
       <div class="solve-cant-solve-container">
         <div class="classwiz-dialog-box">
-          <div class="dialog-title">${isVi ? viMsg : enMsg}</div>
+          <div class="dialog-title">${this.errorText(kind)}</div>
           <div class="dialog-divider"></div>
           <div class="dialog-row">
             <span class="dialog-key">[AC]</span>
@@ -8666,42 +7963,43 @@ class CasioApp {
     `);
   }
 
+  showSolveError(kind) {
+    this.osState = 'SOLVE_ERROR';
+    this.renderErrorDialog(kind);
+  }
+
   renderSolvePrompt() {
+    const st = this.solveState;
     const isVi = this.display.language === 'VI';
-    const currentGuess = this.solveState.buffer !== '' ? this.solveState.buffer : this.solveState.guess;
+    const header = st.vars.length === 1 ? `${isVi ? 'Giải cho' : 'Solve for'} ${st.vars[0]}` : '';
+    this.renderLinePrompt(st.expr, header, st.vars[st.idx], st.buffer);
+  }
+
+  renderSolvePick() {
+    const st = this.solveState;
     this.display.setScrollArrows(false, false);
     this.display.renderCustom(`
       <div class="solve-screen-prompt">
-        <div class="solve-expr-line">
-          ${this.display.formatToNaturalHtml(this.solveState.expr)}
-        </div>
-        <div class="solve-header-line">
-          ${isVi ? 'Giải cho x' : 'Solve for x'}
-        </div>
-        <div class="solve-input-line">
-          <span class="solve-var-label">x=</span>
-          <span class="solve-var-val">${currentGuess}<span class="cursor"></span></span>
-        </div>
+        <div class="solve-expr-line">${this.display.formatToNaturalHtml(st.expr)}</div>
+        <div class="solve-header-line">${this.display.language === 'VI' ? 'Giải cho biến nào?' : 'Solve for?'}</div>
+        <div class="solve-pick-line">${st.vars.map((v) => `<span class="solve-pick${v === st.target ? ' selected' : ''}">${v}</span>`).join('')}</div>
       </div>
     `);
   }
 
   renderSolveResult() {
-    const sol = this.solveState.sol;
-    if (!sol) return;
-    this.display.setScrollArrows(true, true);
+    const { expr, target, sol } = this.solveState;
+    this.display.setScrollArrows(false, false);
     this.display.renderCustom(`
       <div class="solve-screen-result">
-        <div class="solve-expr-line">
-          ${this.display.formatToNaturalHtml(this.solveState.expr)}
-        </div>
+        <div class="solve-expr-line">${this.display.formatToNaturalHtml(expr)}</div>
         <div class="solve-result-row">
-          <span class="solve-res-label">x=</span>
-          <span class="solve-res-val">${sol.x}</span>
+          <span class="solve-res-label">${target}=</span>
+          <span class="solve-res-val">${this.display.formatResultHtml(this.formatCasioNumber(sol.x))}</span>
         </div>
         <div class="solve-result-row">
           <span class="solve-res-label">L−R=</span>
-          <span class="solve-res-val">${sol.lMinusR}</span>
+          <span class="solve-res-val">${this.display.formatResultHtml(this.formatCasioNumber(sol.lMinusR))}</span>
         </div>
       </div>
     `);
@@ -8714,7 +8012,7 @@ class CasioApp {
     this.display.renderCustom(`
       <div class="solve-cant-solve-container">
         <div class="classwiz-dialog-box">
-          <div class="dialog-title">${isVi ? 'Không giải được' : "Can't Solve"}</div>
+          <div class="dialog-title">${isVi ? 'Không giải được' : 'Cannot Solve'}</div>
           <div class="dialog-divider"></div>
           <div class="dialog-row">
             <span class="dialog-key">[AC]</span>
@@ -8722,251 +8020,266 @@ class CasioApp {
           </div>
           <div class="dialog-row">
             <span class="dialog-key">[ = ]</span>
-            <span class="dialog-action">:${isVi ? 'Tiếp tục' : 'Continue'}</span>
+            <span class="dialog-action">:${isVi ? 'Đổi giá trị đầu' : 'New guess'}</span>
           </div>
         </div>
       </div>
     `);
   }
 
-  handleSolveKey(key) {
-    if (key === 'AC') {
-      this.display.setScrollArrows(false, false);
-      this.osState = 'NORMAL';
-      this.cursorPos = this.expression.length;
-      this.renderCurrentView();
+  runSolve() {
+    const st = this.solveState;
+    try {
+      const guess = Number(this.engine.variables[st.target]) || 0;
+      st.sol = CasioCore.solve(st.expr, guess, this.coreOptions({ variable: st.target }));
+    } catch (e) {
+      if (!(e instanceof CasioCore.CasioError)) throw e;
+      this.showSolveError(e.kind);
       return;
     }
-    if (key === 'ON') {
-      this.clearAll();
+    if (!st.sol) {
+      this.renderCantSolve();
       return;
     }
-    if (key === 'MENU') {
-      if (this.state.shift) {
-        this.state.shift = false;
-        this.display.updateIndicators(this.state);
-        this.openSetup();
-      } else {
-        this.openMenu();
-      }
-      return;
-    }
-
-    if (this.osState === 'SOLVE_ERROR') {
-      if (key === 'AC' || key === 'EQUALS' || key === 'LEFT' || key === 'RIGHT') {
-        this.display.setScrollArrows(false, false);
-        this.osState = 'NORMAL';
-        this.cursorPos = this.expression.length;
-        this.renderCurrentView();
-      }
-      return;
-    }
-
-    if (this.osState === 'SOLVE_CANT') {
-      if (key === 'AC' || key === 'LEFT' || key === 'RIGHT') {
-        this.display.setScrollArrows(false, false);
-        this.osState = 'NORMAL';
-        this.cursorPos = this.expression.length;
-        this.renderCurrentView();
-        return;
-      }
-      if (key === 'EQUALS') {
-        this.osState = 'SOLVE_PROMPT';
-        this.renderSolvePrompt();
-        return;
-      }
-      return;
-    }
-
-    if (this.osState === 'SOLVE_PROMPT') {
-      if (['0','1','2','3','4','5','6','7','8','9','.'].includes(key)) {
-        this.solveState.buffer += key;
-        this.renderSolvePrompt();
-        return;
-      }
-      if (key === 'sub' || key === 'neg') {
-        if (!this.solveState.buffer) {
-          this.solveState.buffer = '-';
-        }
-        this.renderSolvePrompt();
-        return;
-      }
-      if (key === 'DEL') {
-        if (this.solveState.buffer.length > 0) {
-          this.solveState.buffer = this.solveState.buffer.slice(0, -1);
-        } else {
-          this.solveState.guess = '0';
-        }
-        this.renderSolvePrompt();
-        return;
-      }
-      if (key === 'LEFT' || key === 'RIGHT' || key === 'UP') {
-        this.display.setScrollArrows(false, false);
-        this.osState = 'NORMAL';
-        this.cursorPos = this.expression.length;
-        this.renderCurrentView();
-        return;
-      }
-      if (key === 'EQUALS' || key === 'CALC') {
-        const guessVal = this.solveState.buffer !== '' ? parseFloat(this.solveState.buffer) : parseFloat(this.solveState.guess);
-        const sol = this.engine.solveEquation(this.solveState.expr, isNaN(guessVal) ? 0 : guessVal);
-        if (sol && !isNaN(sol.x)) {
-          this.solveState.sol = sol;
-          this.engine.variables.x = sol.x;
-          this.engine.variables.Ans = sol.x;
-          this.rawResult = sol.x;
-          this.displayResult = `x=${sol.x}`;
-          this.osState = 'SOLVE_RESULT';
-          this.renderSolveResult();
-        } else {
-          this.renderCantSolve();
-        }
-        return;
-      }
-    } else if (this.osState === 'SOLVE_RESULT') {
-      if (key === 'EQUALS') {
-        // In Casio fx-580VN X, pressing [ = ] in result screen returns to Solve for x prompt
-        this.osState = 'SOLVE_PROMPT';
-        this.solveState.guess = String(this.solveState.sol.x);
-        this.solveState.buffer = '';
-        this.renderSolvePrompt();
-        return;
-      }
-      if (key === 'AC' || key === 'LEFT' || key === 'RIGHT') {
-        this.display.setScrollArrows(false, false);
-        this.osState = 'NORMAL';
-        this.cursorPos = this.expression.length;
-        this.renderCurrentView();
-        return;
-      }
-      if (key === 'UP' || key === 'DOWN') {
-        // Keep arrows active on LCD
-        return;
-      }
-    }
+    const value = CasioCore.makeReal(st.sol.x);
+    this.engine.setVariable(st.target, value);
+    this.engine.setVariable('Ans', value);
+    this.syncMemoryIndicator();
+    this.osState = 'SOLVE_RESULT';
+    this.renderSolveResult();
   }
 
-  toggleDecimalApprox() {
-    if (!isNaN(this.rawResult)) {
-      this.displayResult = String(Number(this.rawResult.toFixed(10)));
-      this.display.setResult(this.displayResult);
+  handleSolveKey(key) {
+    const st = this.solveState;
+    if (key === 'ON') { this.clearAllToNormal(); return; }
+    if (key === 'MENU') { this.openMenu(); return; }
+    const restart = () => {
+      st.idx = 0;
+      st.buffer = '';
+      this.osState = 'SOLVE_PROMPT';
+      this.renderSolvePrompt();
+    };
+
+    if (this.osState === 'SOLVE_VALUE_ERROR') {
+      this.osState = 'SOLVE_PROMPT';
+      this.renderSolvePrompt();
+      return;
     }
+    if (key === 'AC') { this.leaveLineScreen(); return; }
+
+    if (this.osState === 'SOLVE_ERROR') {
+      if (['EQUALS', 'LEFT', 'RIGHT'].includes(key)) this.leaveLineScreen();
+      return;
+    }
+    if (this.osState === 'SOLVE_CANT' || this.osState === 'SOLVE_RESULT') {
+      if (key === 'EQUALS') restart();
+      else if (key === 'LEFT' || key === 'RIGHT') this.leaveLineScreen();
+      return;
+    }
+    if (this.osState === 'SOLVE_PICK') {
+      const i = st.vars.indexOf(st.target);
+      if (key === 'EQUALS') { this.runSolve(); return; }
+      if (key === 'LEFT' || key === 'UP') st.target = st.vars[Math.max(0, i - 1)];
+      if (key === 'RIGHT' || key === 'DOWN') st.target = st.vars[Math.min(st.vars.length - 1, i + 1)];
+      this.renderSolvePick();
+      return;
+    }
+
+    if (['EQUALS', 'UP', 'DOWN'].includes(key)) {
+      const err = this.commitLine(st, st.vars[st.idx]);
+      if (err) {
+        this.osState = 'SOLVE_VALUE_ERROR';
+        this.renderErrorDialog(err);
+        return;
+      }
+      if (key === 'UP') st.idx = Math.max(0, st.idx - 1);
+      else if (st.idx < st.vars.length - 1) st.idx++;
+      else if (key === 'EQUALS') {
+        if (st.vars.length === 1) this.runSolve();
+        else {
+          this.osState = 'SOLVE_PICK';
+          this.renderSolvePick();
+        }
+        return;
+      }
+      this.renderSolvePrompt();
+      return;
+    }
+    this.editLine(st, key);
+    this.renderSolvePrompt();
   }
 
   toggleInsertMode() {
     this.state.insertMode = !this.state.insertMode;
+    const showing = this.justCalculated;
     this.display.setResult(this.state.insertMode ? 'INS ON' : 'INS OFF');
     setTimeout(() => {
-      this.display.setResult(this.displayResult);
+      if (showing) this.display.setResult(this.displayResult);
+      else if (this.osState === 'NORMAL') {
+        this.display.setMode('input');
+        this.display.renderExpression(this.expression, this.cursorPos);
+      }
     }, 600);
   }
 
-  formatCasioNumber(num) {
-    if (typeof num !== 'number' || isNaN(num) || !isFinite(num)) return String(num);
-    if (num === 0) return '0';
+  // -------------------------------------------------------------
+  // TÍNH VÀ HIỂN THỊ KẾT QUẢ
+  // -------------------------------------------------------------
+  numberFormat() {
+    return { type: this.numFormat || 'Norm', digits: this.numDigits === undefined ? 1 : this.numDigits };
+  }
 
-    const absVal = Math.abs(num);
-    if (absVal >= 1e10 || absVal < 1e-2) {
-      let exp = Math.floor(Math.log10(absVal));
-      let mantissa = num / Math.pow(10, exp);
-      mantissa = Number(mantissa.toFixed(9));
-      if (Math.abs(mantissa) >= 10) {
-        mantissa = Number((mantissa / 10).toFixed(9));
-        exp += 1;
-      }
-      return `${mantissa}e${exp >= 0 ? '+' : ''}${exp}`;
-    }
-    return String(Number(num.toPrecision(10)));
+  coreOptions(extra = {}) {
+    const format = this.numberFormat();
+    return this.engine.coreOptions({
+      complex: this.state.currentMode === 2,
+      complexFormat: this.cmplxFormat || 'a+bi',
+      mixed: this.fractionFormat === 'ab/c',
+      format,
+      round: (x) => CasioCore.roundTo(x, format),
+      ...extra
+    });
+  }
+
+  formatCasioNumber(num) {
+    if (typeof num !== 'number') return String(num);
+    return CasioCore.formatNumber(num, this.numberFormat());
   }
 
   calculate(forceApprox = false) {
     if (!this.expression.trim()) return;
-
-    let balanced = this.expression;
-    const openP = (balanced.match(/\(/g) || []).length;
-    const closeP = (balanced.match(/\)/g) || []).length;
-    if (openP > closeP) {
-      balanced += ')'.repeat(openP - closeP);
+    if (this.calcState && this.justCalculated && forceApprox) { // ≈ khi đang xem kết quả CALC
+      this.showDecimal();
+      return;
     }
-    const openB = (balanced.match(/\{/g) || []).length;
-    const closeB = (balanced.match(/\}/g) || []).length;
-    if (openB > closeB) {
-      balanced += '}'.repeat(openB - closeB);
+    let stmts;
+    try {
+      stmts = CasioCore.parse(this.expression, this.coreOptions());
+    } catch (e) {
+      if (!(e instanceof CasioCore.CasioError)) throw e;
+      this.showError(e);
+      return;
     }
+    this.calcState = stmts.length > 1 ? { stmts, vars: [], idx: 0, stmt: 0, buffer: '' } : null;
+    if (this.calcState) this.runCalcStatement(forceApprox);
+    else this.runStatement(stmts[0], forceApprox);
+  }
 
-    const res = this.engine.evaluate(balanced);
-    this.rawResult = res;
-
-    if (typeof res === 'string') {
-      this.displayResult = res;
-      this.exactResult = res;
-    } else if (isNaN(res)) {
-      this.displayResult = 'Math ERROR';
-      this.exactResult = 'Math ERROR';
-    } else {
-      const exact = this.engine.toRadicalOrFraction(res);
-      if (exact) {
-        this.exactResult = exact;
-        this.displayResult = exact;
-      } else {
-        const frac = this.engine.toFraction(res);
-        if (frac && frac.d !== 1 && Math.abs(frac.d) < 1000 && Math.abs(frac.n) < 1e10) {
-          this.exactResult = `${frac.n}/${frac.d}`;
-          this.displayResult = `${frac.n}/${frac.d}`;
-        } else {
-          const decStr = this.formatCasioNumber(res);
-          this.exactResult = decStr;
-          this.displayResult = decStr;
-        }
-      }
-      if (forceApprox) {
-        this.displayResult = this.formatCasioNumber(res);
-      }
+  runStatement(stmt, forceApprox) {
+    const opts = this.coreOptions();
+    let out;
+    try {
+      out = CasioCore.evalStatement(stmt, opts);
+    } catch (e) {
+      if (!(e instanceof CasioCore.CasioError)) throw e;
+      this.showError(e);
+      return;
     }
+    const engine = this.engine;
+    if (engine.exactVars.Ans) engine.setVariable('PreAns', engine.exactVars.Ans);
+    else engine.variables.PreAns = engine.variables.Ans;
+    engine.setVariable('Ans', out.value);
+    if (out.assign) engine.setVariable(out.assign, out.value);
+    if (out.kind === 'remainder') { engine.setVariable('E', out.value); engine.setVariable('F', out.second); }
+    if (out.kind === 'pol' || out.kind === 'rec') { engine.setVariable('x', out.value); engine.setVariable('y', out.second); }
+    this.syncMemoryIndicator();
 
+    this.lastOut = out;
+    this.errorPos = null;
+    this.rawResult = out.value.re;
+    this.engExp = undefined;
+    this.updateForms();
+    this.displayResult = forceApprox ? this.decimalResult : this.defaultResult();
+    this.presentResult();
+  }
+
+  // Dạng chính xác và dạng thập phân của kết quả gần nhất theo cài đặt hiện tại.
+  updateForms() {
+    const { kind, value, second } = this.lastOut;
+    const opts = this.coreOptions();
+    const a = CasioCore.format(value, opts);
+    if (!second) {
+      this.exactResult = a.exact;
+      this.decimalResult = a.decimal;
+      return;
+    }
+    const b = CasioCore.format(second, opts);
+    const join = (p, q) => (kind === 'remainder' ? `${p}, R=${q}` : kind === 'pol' ? `r=${p}, θ=${q}` : `x=${p}, y=${q}`);
+    this.exactResult = a.exact || b.exact ? join(a.exact || a.decimal, b.exact || b.decimal) : null;
+    this.decimalResult = join(a.decimal, b.decimal);
+    if (kind === 'remainder') this.exactResult = this.decimalResult = join(a.exact, b.exact);
+  }
+
+  defaultResult() {
+    if (this.lastOut.value.dms) {
+      const dms = CasioCore.formatDMS(this.rawResult);
+      if (dms) return dms;
+    }
+    const decimalOut = /DecimalO$/.test(this.inOutFormat || '');
+    return !decimalOut && this.exactResult ? this.exactResult : this.decimalResult;
+  }
+
+  presentResult() {
     this.justCalculated = true;
     this.display.setMode('result');
     this.display.renderExpression(this.expression, this.cursorPos, false);
     this.display.setResult(this.displayResult);
-    this.history.push({ expr: this.expression, res: this.displayResult });
-    this.historyIndex = this.history.length;
-    this.display.setScrollArrows(true, false);
+    this.history.push({ expr: this.expression, res: this.displayResult, out: this.lastOut });
+    if (this.history.length > 100) this.history.shift();
+    this.historyIndex = this.history.length - 1;
+    this.display.setScrollArrows(this.historyIndex > 0, false);
     this.display.updateScrollArrows();
   }
 
-  handleSD() {
-    if (this.rawResult === undefined || isNaN(this.rawResult) || typeof this.rawResult === 'string') return;
+  showError(e) {
+    this.errorPos = Math.max(0, Math.min(e.pos === undefined ? this.expression.length : e.pos, this.expression.length));
+    this.lastOut = null;
+    this.rawResult = NaN;
+    this.exactResult = null;
+    this.displayResult = e.kind;
+    this.justCalculated = true;
+    this.calcState = null;
+    this.display.setMode('result');
+    this.display.renderExpression(this.expression, this.cursorPos, false);
+    this.display.setResult(this.displayResult);
+  }
 
-    const decStr = this.formatCasioNumber(this.rawResult);
-    if (this.exactResult && this.displayResult !== decStr) {
-      this.displayResult = decStr;
-    } else if (this.exactResult && this.displayResult === decStr) {
-      this.displayResult = this.exactResult;
-    } else {
-      if (this.displayResult.includes('/') || this.displayResult.includes('\\sqrt')) {
-        this.displayResult = decStr;
-      } else {
-        const exact = this.engine.toRadicalOrFraction(this.rawResult);
-        if (exact) this.displayResult = exact;
-      }
-    }
+  // Đổi cài đặt khi đang xem kết quả thì hiển thị lại theo cài đặt mới.
+  refreshResult() {
+    if (!this.justCalculated || !this.lastOut) return;
+    this.updateForms();
+    this.displayResult = this.defaultResult();
+  }
+
+  showDecimal() {
+    this.displayResult = this.decimalResult;
+    this.display.setResult(this.displayResult);
+  }
+
+  handleSD() {
+    if (!this.justCalculated || !this.lastOut || !this.exactResult) return;
+    this.displayResult = this.displayResult === this.decimalResult ? this.exactResult : this.decimalResult;
+    this.engExp = undefined;
+    this.display.setResult(this.displayResult);
+  }
+
+  // Phím °'" khi đang xem kết quả: đổi qua lại giữa độ phút giây và thập phân.
+  toggleDMS() {
+    if (!this.lastOut || this.lastOut.second || this.lastOut.value.im) return;
+    const dms = CasioCore.formatDMS(this.rawResult);
+    if (!dms) return;
+    this.displayResult = this.displayResult === dms ? this.decimalResult : dms;
     this.display.setResult(this.displayResult);
   }
 
   toggleMixedFraction() {
-    if (this.rawResult === undefined || isNaN(this.rawResult) || typeof this.rawResult === 'string') return;
-    const frac = this.engine.toFraction(this.rawResult);
-    if (frac && frac.d > 1) {
-      const whole = Math.floor(Math.abs(frac.n) / frac.d);
-      const rem = Math.abs(frac.n) % frac.d;
-      const sign = frac.n < 0 ? '-' : '';
-      if (whole > 0 && rem > 0) {
-        this.displayResult = `${sign}${whole} ${rem}/${frac.d}`;
-      } else {
-        this.displayResult = `${frac.n}/${frac.d}`;
-      }
-      this.display.setResult(this.displayResult);
-    }
+    if (!this.justCalculated || !this.lastOut || this.lastOut.second || this.lastOut.value.im) return;
+    const ex = this.lastOut.value.ex;
+    const mixed = CasioCore.formatExact(ex, { mixed: true });
+    const plain = CasioCore.formatExact(ex, {});
+    if (!mixed || !plain || mixed === plain) return;
+    this.displayResult = this.displayResult === mixed ? plain : mixed;
+    this.display.setResult(this.displayResult);
   }
 
   handleShiftEng() {
@@ -8978,87 +8291,124 @@ class CasioApp {
   }
 
   handleEng(isReverse = false) {
-    if (isNaN(this.rawResult) || !isFinite(this.rawResult) || this.rawResult === 0) return;
+    if (!this.justCalculated || !this.lastOut || this.lastOut.second || !this.rawResult) return;
     const val = this.rawResult;
-    if (this.engExp === undefined || !this.justCalculated) {
-      const exp10 = Math.floor(Math.log10(Math.abs(val)));
-      let rem = exp10 % 3;
-      if (rem < 0) rem += 3;
-      this.engExp = exp10 - rem;
+    if (this.engExp === undefined) {
+      this.engExp = Math.floor(Math.floor(Math.log10(Math.abs(val)) + 1e-12) / 3) * 3 + (isReverse ? 3 : 0);
     } else {
-      if (isReverse) {
-        this.engExp += 3;
-      } else {
-        this.engExp -= 3;
-      }
+      this.engExp += isReverse ? 3 : -3;
     }
     const mantissa = val / Math.pow(10, this.engExp);
-    const mantStr = Number(mantissa.toFixed(8));
-    this.displayResult = `${mantStr}×10^(${this.engExp})`;
+    if (Math.abs(mantissa) >= 1e10 || Math.abs(mantissa) < 1e-9) { // hết chỗ hiển thị, giữ nguyên
+      this.engExp -= isReverse ? 3 : -3;
+      return;
+    }
+    this.displayResult = `${CasioCore.formatNumber(mantissa, { type: 'Norm', digits: 2 })}×10^{${this.engExp}}`;
     this.display.setResult(this.displayResult);
   }
 
-  addToMemory() {
-    const val = typeof this.rawResult === 'number' && !isNaN(this.rawResult) ? this.rawResult : 0;
-    this.engine.variables.M += val;
-    this.state.hasMemory = true;
+  // -------------------------------------------------------------
+  // BIẾN NHỚ: STO, RECALL, M+, M−
+  // -------------------------------------------------------------
+  // Tính biểu thức đang nhập nếu chưa tính. Trả về giá trị hoặc null khi lỗi.
+  currentValue() {
+    if (!this.justCalculated && this.expression.trim()) this.calculate();
+    if (this.errorPos !== null) return null;
+    return this.justCalculated && this.lastOut ? this.lastOut.value : CasioCore.makeReal(0);
+  }
+
+  syncMemoryIndicator() {
+    this.state.hasMemory = !!this.engine.variables.M;
     this.display.updateIndicators(this.state);
-    this.display.setResult(`M + ${val}`);
+  }
+
+  storeVariable(name) {
+    if (this.osState !== 'NORMAL') return;
+    const value = this.currentValue();
+    if (!value) return;
+    this.engine.setVariable(name, { ...value, dms: false });
+    this.syncMemoryIndicator();
+    this.showStored(`→${name}`);
+  }
+
+  // Kết quả giữ nguyên, thêm "→A" hoặc "M+" vào cuối dòng biểu thức như trên máy.
+  showStored(suffix) {
+    if (!this.justCalculated) return;
+    this.display.renderExpression(`${this.expression}${suffix}`, 0, false);
+    this.display.setResult(this.displayResult);
+  }
+
+  addToMemory(sign = 1) {
+    const value = this.currentValue();
+    if (!value) return;
+    const total = (this.engine.variables.M || 0) + sign * value.re;
+    this.engine.setVariable('M', CasioCore.makeReal(Number(total.toPrecision(15))));
+    this.syncMemoryIndicator();
+    this.showStored(sign > 0 ? 'M+' : 'M−');
   }
 
   subtractFromMemory() {
-    const val = typeof this.rawResult === 'number' && !isNaN(this.rawResult) ? this.rawResult : 0;
-    this.engine.variables.M -= val;
-    this.state.hasMemory = true;
-    this.display.updateIndicators(this.state);
-    this.display.setResult(`M - ${val}`);
+    this.addToMemory(-1);
+  }
+
+  recallMemory() {
+    this.osState = 'RECALL';
+    this.recallPage = this.recallPage || 0;
+    const names = CasioCore.VARS;
+    const page = names.slice(this.recallPage * 4, this.recallPage * 4 + 4);
+    this.display.renderList('RECALL', page.map((n) => `${n}=${this.variableText(n).replace(/e\+?(-?\d+)$/, '×10^{$1}').replace(/-/g, '−')}`),
+      this.recallPage > 0, (this.recallPage + 1) * 4 < names.length);
+  }
+
+  handleRecallKey(key) {
+    if (key === 'DOWN' || key === 'UP') {
+      const next = this.recallPage + (key === 'DOWN' ? 1 : -1);
+      if (next >= 0 && next * 4 < CasioCore.VARS.length) this.recallPage = next;
+      this.recallMemory();
+      return;
+    }
+    if (['AC', 'ON', 'LEFT', 'MENU'].includes(key)) {
+      this.exitToNormal();
+      return;
+    }
+    // Bấm phím của biến (ví dụ (−) là A) để gọi giá trị của biến đó ra.
+    const name = {
+      neg: 'A', deg: 'B', recip: 'C', sin: 'D', cos: 'E', tan: 'F', open_paren: 'x', close_paren: 'y', SD: 'z', M_plus: 'M', x_var: 'x'
+    }[key];
+    if (!name) return;
+    this.osState = 'NORMAL';
+    this.clearAll();
+    this.insert(name);
+    this.calculate();
   }
 
   navigateHistory(dir) {
     if (this.history.length === 0) return;
-    this.historyIndex += dir;
-    if (this.historyIndex < 0) this.historyIndex = 0;
-    if (this.historyIndex >= this.history.length) this.historyIndex = this.history.length - 1;
-
+    this.historyIndex = Math.max(0, Math.min(this.history.length - 1, this.historyIndex + dir));
     const item = this.history[this.historyIndex];
-    if (item) {
-      this.expression = item.expr;
-      this.cursorPos = this.expression.length;
-      this.displayResult = item.res;
-      this.display.renderExpression(this.expression, this.cursorPos);
-      this.display.setResult(this.displayResult);
-    }
+    this.calcState = null;
+    this.expression = item.expr;
+    this.cursorPos = this.expression.length;
+    this.lastOut = item.out;
+    this.rawResult = item.out.value.re;
+    this.errorPos = null;
+    this.engExp = undefined;
+    this.updateForms();
+    this.displayResult = item.res;
+    this.justCalculated = true;
+    this.display.setMode('result');
+    this.display.renderExpression(this.expression, this.cursorPos, false);
+    this.display.setResult(this.displayResult);
+    this.display.setScrollArrows(this.historyIndex > 0, this.historyIndex < this.history.length - 1);
   }
 
-  recallMemory() {
-    this.osState = 'LIST';
-    const v = this.engine.variables;
-    this.display.renderList('RECALL', [
-      `A=${v.A || 0}  B=${v.B || 0}`,
-      `C=${v.C || 0}  D=${v.D || 0}`,
-      `E=${v.E || 0}  F=${v.F || 0}`,
-      `x=${v.x || 0}  y=${v.y || 0}`
-    ], false, false);
-  }
-
+  // FACT (trang 42-43): bấm lần nữa để quay lại giá trị ban đầu.
   factorizeAns() {
-    const num = Math.round(Number(this.rawResult));
-    if (isNaN(num) || num <= 1) {
-      this.display.setResult('Cannot FACT');
-      return;
-    }
-    let temp = num;
-    const factors = [];
-    for (let d = 2; d * d <= temp; d++) {
-      let count = 0;
-      while (temp % d === 0) {
-        count++;
-        temp /= d;
-      }
-      if (count > 0) factors.push(count === 1 ? `${d}` : `${d}^${count}`);
-    }
-    if (temp > 1) factors.push(`${temp}`);
-    this.display.setResult(`${num} = ${factors.join(' × ')}`);
+    if (!this.justCalculated || !this.lastOut || this.lastOut.second || this.lastOut.value.im) return;
+    const text = CasioCore.factorize(this.rawResult);
+    if (!text) return;
+    this.displayResult = this.displayResult === text ? this.defaultResult() : text;
+    this.display.setResult(this.displayResult);
   }
 
   // -------------------------------------------------------------
@@ -9111,7 +8461,9 @@ class CasioApp {
           { label: 'μ_N', sym: 'μ_N' },
           { label: 'μ_p', sym: 'μ_p' },
           { label: 'μ_n', sym: 'μ_n' },
-          { label: 'μ_μ', sym: 'μ_μ' }
+          { label: 'μ_μ', sym: 'μ_μ' },
+          { label: 'μ_e', sym: 'μ_e' },
+          { label: 'm_τ', sym: 'm_τ' }
         ]
       },
       4: {
@@ -9283,7 +8635,11 @@ class CasioApp {
           { label: 'yd▶m', cmd: 'yd▶m' },
           { label: 'm▶yd', cmd: 'm▶yd' },
           { label: 'mile▶km', cmd: 'mile▶km' },
-          { label: 'km▶mile', cmd: 'km▶mile' }
+          { label: 'km▶mile', cmd: 'km▶mile' },
+          { label: 'n mile▶m', cmd: 'n mile▶m' },
+          { label: 'm▶n mile', cmd: 'm▶n mile' },
+          { label: 'pc▶km', cmd: 'pc▶km' },
+          { label: 'km▶pc', cmd: 'km▶pc' },
         ]
       },
       2: {
@@ -9300,8 +8656,8 @@ class CasioApp {
         items: [
           { label: 'gal(US)▶L', cmd: 'gal▶L' },
           { label: 'L▶gal(US)', cmd: 'L▶gal' },
-          { label: 'pt▶L', cmd: 'pt▶L' },
-          { label: 'L▶pt', cmd: 'L▶pt' }
+          { label: 'gal(UK)▶L', cmd: 'galUK▶L' },
+          { label: 'L▶gal(UK)', cmd: 'L▶galUK' }
         ]
       },
       4: {
@@ -9326,12 +8682,18 @@ class CasioApp {
           { label: 'atm▶Pa', cmd: 'atm▶Pa' },
           { label: 'Pa▶atm', cmd: 'Pa▶atm' },
           { label: 'mmHg▶Pa', cmd: 'mmHg▶Pa' },
-          { label: 'Pa▶mmHg', cmd: 'Pa▶mmHg' }
+          { label: 'Pa▶mmHg', cmd: 'Pa▶mmHg' },
+          { label: 'kgf/cm²▶Pa', cmd: 'kgf/cm²▶Pa' },
+          { label: 'Pa▶kgf/cm²', cmd: 'Pa▶kgf/cm²' },
+          { label: 'lbf/in²▶kPa', cmd: 'lbf/in²▶kPa' },
+          { label: 'kPa▶lbf/in²', cmd: 'kPa▶lbf/in²' },
         ]
       },
       7: {
         name: 'Energy',
         items: [
+          { label: 'kgf·m▶J', cmd: 'kgf·m▶J' },
+          { label: 'J▶kgf·m', cmd: 'J▶kgf·m' },
           { label: 'J▶cal', cmd: 'J▶cal' },
           { label: 'cal▶J', cmd: 'cal▶J' }
         ]
@@ -9474,10 +8836,6 @@ class CasioApp {
         if (idx < totalItems) {
           const item = cat.items[idx];
           this.exitToNormal();
-          if (!this.expression.trim() && this.displayResult && this.displayResult !== '0') {
-            this.expression = 'Ans';
-            this.cursorPos = 3;
-          }
           this.insert(item.cmd);
         }
       }
@@ -9552,14 +8910,19 @@ class CasioApp {
           this.engine.setAngleMode('DEG');
           this.inOutFormat = 'MathI/MathO';
           this.numFormat = 'Norm';
+          this.numDigits = 1;
+          this.cmplxFormat = 'a+bi';
+          this.display.decimalMark = '.';
           this.fractionFormat = 'd/c';
           msg = isVi ? 'Cài đặt đã thiết lập lại' : 'Reset Setup';
         } else if (this.resetType === 'MEMORY') {
           this.engine.variables = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, x: 0, y: 0, z: 0, M: 0, Ans: 0, PreAns: 0 };
+          this.engine.exactVars = {};
           this.state.hasMemory = false;
           msg = isVi ? 'Bộ nhớ đã xóa' : 'Clear Memory';
         } else if (this.resetType === 'ALL') {
           this.engine.variables = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, x: 0, y: 0, z: 0, M: 0, Ans: 0, PreAns: 0 };
+          this.engine.exactVars = {};
           this.state.hasMemory = false;
           this.state.shift = false;
           this.state.alpha = false;
@@ -9567,6 +8930,9 @@ class CasioApp {
           this.state.modeName = 'COMP';
           this.inOutFormat = 'MathI/MathO';
           this.numFormat = 'Norm';
+          this.numDigits = 1;
+          this.cmplxFormat = 'a+bi';
+          this.display.decimalMark = '.';
           this.fractionFormat = 'd/c';
           this.display.language = 'VI'; // Factory default for Casio fx-580VN X
           this.clearAll();
@@ -9608,8 +8974,9 @@ class CasioApp {
     this.osState = 'NORMAL';
     this.display.showView('NORMAL');
     this.display.updateIndicators(this.state);
-    this.display.renderExpression(this.expression, this.cursorPos);
-    this.display.setResult(this.displayResult);
+    this.display.renderExpression(this.expression, this.cursorPos, !this.justCalculated);
+    if (this.justCalculated || !this.expression) this.display.setResult(this.displayResult);
+    else this.display.setMode('input');
   }
 
   powerOff() {
@@ -10493,6 +9860,8 @@ window.CASIO_BUILD_VERSION = 'v2.5.9 (2026-09-20)';
                   .natural-frac .frac-den { padding: 0 1px; text-align: center; }
                   .cursor { display: inline-block; width: 1.5px; height: 1.05em; background: #121811; vertical-align: text-bottom; margin-left: 1px; }
                   .lcd-custom-view { position: absolute; left: 0; top: 14%; width: 100%; height: 86%; display: flex; flex-direction: column; }
+                  .expr-line { display: inline-flex; align-items: center; white-space: pre; }
+                  .result-pair { display: flex; flex-direction: column; align-items: flex-end; font-size: 0.76em; line-height: 1.05; }
                   .solve-screen-prompt, .solve-screen-result { width: 100%; height: 100%; display: flex; flex-direction: column; padding: 2px 3px; font-family: 'CasioClassWiz', monospace; }
                   .solve-expr-line { font-size: 17px; min-height: 30%; line-height: 1.2; word-break: break-all; white-space: pre-wrap; }
                   .solve-header-line { font-size: 15px; color: #222; margin-top: 1px; }
