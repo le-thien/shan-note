@@ -2,6 +2,15 @@
 
 Mọi thay đổi quan trọng của dự án Nét được ghi lại tại đây theo thời gian thực.
 
+## Bổ sung Mục 8: Tối ưu thanh trên cùng ở màn hình hẹp (28/12/2026)
+
+- **Thu gọn lũy tiến theo bề rộng (`TopHeaderBar.tsx`):**
+  - Màn hình rộng (`>= 1280px`): hiển thị đầy đủ logo kèm câu khẩu hiệu `"Nét — Khoảng trắng cho mọi ý tưởng"` và nhãn chữ các nút.
+  - Dưới `1280px`: tự chuyển sang biểu tượng logo gọn `Nét` để nhường không gian cho nút `+ Trang` và kiểu giấy.
+  - Dưới `1024px`: ẩn nhãn chữ các nút phụ, chỉ giữ biểu tượng kèm đầy đủ `aria-label` cho trình đọc màn hình; giữ bộ chọn kiểu giấy luôn hiển thị; thanh trên dùng `flex-wrap` tự xếp gọn 2 hàng khi hẹp (820px, 768px, 390px) để không nút nào đè nhau hay tràn viền.
+  - Menu `Tệp` trên màn hình hẹp (`390px`) neo cố định trong lề màn hình (`left-3 right-3`) để không bao giờ bị cắt cạnh.
+- **Kiểm thử:** thêm `tests/responsive-header.test.js`.
+
 ## Bổ sung Mục 7: Chép, Cắt, Dán, Nhân đôi & Chọn cả trang (28/12/2026)
 
 - **Phím tắt đầy đủ:** `Ctrl/⌘+C` (Chép), `Ctrl/⌘+X` (Cắt), `Ctrl/⌘+V` (Dán — vẫn ưu tiên dán ảnh từ ngoài vào), `Ctrl/⌘+D` (Nhân đôi), `Ctrl/⌘+A` (Chọn cả trang đang xem), `Esc` (Bỏ chọn). Khi đang gõ trong ô nhập chữ, các phím này hoạt động bình thường với văn bản.

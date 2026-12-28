@@ -2,6 +2,11 @@
 
 **Cập nhật lần cuối:** 28/12/2026
 
+## Bổ sung Phần B — Mục 8: Thanh trên cùng ở màn hình hẹp (28/12/2026)
+
+- Chuyển thanh trên (`TopHeaderBar.tsx`) sang `flex-wrap`, ẩn câu khẩu hiệu cạnh logo dưới `1280px`, chuyển nút sang biểu tượng gọn dưới `1024px` kèm đầy đủ `aria-label`, giữ nút `+ Trang` và kiểu giấy luôn hiển thị, và neo menu `Tệp` nằm trọn trong màn hình hẹp.
+- Kiểm thử: `tests/responsive-header.test.js`.
+
 ## Bổ sung Phần B — Mục 7: Chép, Cắt, Dán, Nhân đôi (28/12/2026)
 
 - Hỗ trợ đủ phím `Ctrl/⌘+C/X/V/D/A`, `Esc` và nút **Chép / Nhân đôi / Dán** cho máy tính bảng (áp dụng nét, chữ, ảnh không phải PDF, hình 2D DAG, khối 3D).
